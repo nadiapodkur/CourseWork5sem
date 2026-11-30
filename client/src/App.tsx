@@ -1,19 +1,44 @@
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes, useNavigate } from 'react-router-dom';
+import { useAuth } from './auth/AuthProvider';
+import { RequireAuth } from './auth/RequireAuth';
 import { useI18n } from './i18n/I18nProvider';
-import { useTheme } from './useTheme';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from './pages/AuthPages';
+import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { useTheme } from './useTheme';
 
-/** Root layout: header with language and theme switches, then routed pages (SPA, no full reloads). */
+/** Root layout: header with account links, language and theme switches, then routed pages. */
 export function App() {
   const { t, lang, setLang } = useI18n();
   const { theme, toggleTheme } = useTheme();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   return (
     <>
       <header className="header">
         <Link to="/" className="brand">{t('app.name')}</Link>
         <nav className="header-actions">
+          {user ? (
+            <>
+              <Link to="/dashboard">{t('nav.dashboard')}</Link>
+              <button type="button" onClick={() => void logout().then(() => navigate('/'))}>
+                {t('nav.logout')}
+              </button>
+            </>
+          ) : user === null ? (
+            <>
+              <Link to="/login">{t('nav.login')}</Link>
+              <Link to="/register" className="button-link">{t('nav.register')}</Link>
+            </>
+          ) : null}
           <button type="button" onClick={() => setLang(lang === 'uk' ? 'en' : 'uk')} aria-label={t('a11y.switchLang')}>
             {lang === 'uk' ? 'EN' : 'UA'}
           </button>
@@ -25,6 +50,12 @@ export function App() {
       <main className="main">
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
