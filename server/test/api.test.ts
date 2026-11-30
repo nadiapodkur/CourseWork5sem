@@ -1,0 +1,169 @@
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { pool } from '../src/db/pool.js';
+import { migrateAll } from '../src/db/migrate.js';
+import { MemoryMailer } from '../src/lib/mailer.js';
+
+/**
+ * Integration tests against a real PostgreSQL.
+ * Run with:  TEST_DATABASE_URL=postgres://forum:change-me@localhost:5432/forum_test npm test -w server
+ * The database is wiped before the run.
+ */
+const enabled = Boolean(process.env.TEST_DATABASE_URL);
+
+describe.skipIf(!enabled)('API (integration)', () => {
+  const mailer = new MemoryMailer();
+  const app = createApp({ mailer });
+
+  const lastLink = (kind: 'verify-email' | 'reset-password') => {
+    const text = mailer.sent.at(-1)?.text ?? '';
+    return new RegExp(`${kind}\\?token=([A-Za-z0-9_-]+)`).exec(text)?.[1] ?? '';
+  };
+
+  const refreshCookie = (res: request.Response) =>
+    ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('rt='))!.split(';')[0]!;
+
+  beforeAll(async () => {
+    const { rows } = await pool.query<{ nspname: string }>(
+      "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'tenant\\_%'",
+    );
+    for (const { nspname } of rows) await pool.query(`DROP SCHEMA "${nspname}" CASCADE`);
+    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    await migrateAll();
+  });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  let accessToken = '';
+  let cookie = '';
+
+  it('registers, sends a verification email and sets a refresh cookie', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'Owner@Example.com', password: 'secret123', displayName: 'Owner' })
+      .expect(201);
+    expect(res.body.user).toMatchObject({ email: 'owner@example.com', emailVerified: false });
+    expect(res.body.user.password_hash).toBeUndefined();
+    accessToken = res.body.accessToken;
+    cookie = refreshCookie(res);
+    expect(lastLink('verify-email')).not.toBe('');
+  });
+
+  it('rejects a duplicate email and a short password', async () => {
+    await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'owner@example.com', password: 'secret123', displayName: 'X' })
+      .expect(409, { error: 'email_taken', message: 'email_taken' });
+    await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'x@example.com', password: '123', displayName: 'X' })
+      .expect(400);
+  });
+
+  it('does not let an unverified owner create a forum', async () => {
+    const res = await request(app)
+      .post('/api/forums')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ name: 'Demo', subdomain: 'demo' })
+      .expect(403);
+    expect(res.body.error).toBe('email_not_verified');
+  });
+
+  it('verifies the email once', async () => {
+    const token = lastLink('verify-email');
+    await request(app).post('/api/auth/verify-email').send({ token }).expect(204);
+    await request(app).post('/api/auth/verify-email').send({ token }).expect(400);
+  });
+
+  it('checks subdomain availability', async () => {
+    const auth = { Authorization: `Bearer ${accessToken}` };
+    const check = (s: string) =>
+      request(app).get('/api/forums/subdomain-availability').query({ subdomain: s }).set(auth);
+    expect((await check('demo')).body).toEqual({ available: true });
+    expect((await check('admin')).body).toEqual({ available: false, reason: 'reserved' });
+    expect((await check('a_b')).body).toEqual({ available: false, reason: 'invalid' });
+  });
+
+  it('provisions a forum with its own schema in under 60 s', async () => {
+    const res = await request(app)
+      .post('/api/forums')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ name: 'Demo forum', subdomain: 'demo' })
+      .expect(201);
+    expect(res.body.forum).toMatchObject({ subdomain: 'demo', status: 'active', planCode: 'free' });
+    expect(res.body.durationMs).toBeLessThan(60_000);
+
+    const { rows } = await pool.query<{ schema_name: string }>(
+      "SELECT schema_name FROM public.tenants WHERE subdomain = 'demo'",
+    );
+    const schema = rows[0]!.schema_name;
+    const members = await pool.query(`SELECT role FROM "${schema}".members`);
+    expect(members.rows).toEqual([{ role: 'owner' }]);
+  });
+
+  it('refuses a taken subdomain and paid plans without payment', async () => {
+    const auth = { Authorization: `Bearer ${accessToken}` };
+    const taken = await request(app).post('/api/forums').set(auth).send({ name: 'Again', subdomain: 'demo' });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error).toBe('subdomain_taken');
+    const paid = await request(app)
+      .post('/api/forums')
+      .set(auth)
+      .send({ name: 'Paid', subdomain: 'paid-one', planCode: 'pro' });
+    expect(paid.status).toBe(402);
+  });
+
+  it('resolves the forum from the Host header and keeps platform routes off forum hosts', async () => {
+    await request(app).get('/api/').set('Host', 'demo.localhost').expect(200, { name: 'forum-builder', tenant: 'demo' });
+    await request(app).get('/api/').set('Host', 'missing.localhost').expect(404);
+    await request(app).post('/api/auth/login').set('Host', 'demo.localhost').send({}).expect(404);
+  });
+
+  it('rotates refresh tokens and revokes everything on reuse', async () => {
+    const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
+    const second = refreshCookie(first);
+    // Re-using the old cookie looks like theft: all sessions are revoked.
+    await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(401);
+    await request(app).post('/api/auth/refresh').set('Cookie', second).expect(401);
+  });
+
+  it('resets the password and signs out other sessions', async () => {
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'owner@example.com', password: 'secret123' })
+      .expect(200);
+    const session = refreshCookie(login);
+
+    await request(app).post('/api/auth/forgot-password').send({ email: 'nobody@example.com' }).expect(204);
+    await request(app).post('/api/auth/forgot-password').send({ email: 'owner@example.com' }).expect(204);
+    await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: lastLink('reset-password'), password: 'newsecret1' })
+      .expect(204);
+
+    await request(app).post('/api/auth/refresh').set('Cookie', session).expect(401);
+    await request(app).post('/api/auth/login').send({ email: 'owner@example.com', password: 'secret123' }).expect(401);
+    await request(app).post('/api/auth/login').send({ email: 'owner@example.com', password: 'newsecret1' }).expect(200);
+  });
+
+  it('limits admin endpoints to platform admins', async () => {
+    await request(app).get('/api/admin/forums').expect(401);
+    await request(app).get('/api/admin/forums').set('Authorization', `Bearer ${accessToken}`).expect(403);
+
+    await pool.query("UPDATE public.platform_users SET role = 'platform_admin' WHERE email = 'owner@example.com'");
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'owner@example.com', password: 'newsecret1' });
+    const admin = { Authorization: `Bearer ${login.body.accessToken}` };
+
+    const list = await request(app).get('/api/admin/forums').set(admin).expect(200);
+    const id = list.body.forums[0].id;
+    await request(app).post(`/api/admin/forums/${id}/block`).set(admin).expect(200);
+    await request(app).get('/api/').set('Host', 'demo.localhost').expect(403);
+    await request(app).post(`/api/admin/forums/${id}/unblock`).set(admin).expect(200);
+    await request(app).get('/api/').set('Host', 'demo.localhost').expect(200);
+  });
+});

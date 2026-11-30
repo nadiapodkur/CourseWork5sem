@@ -25,6 +25,10 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   if (err instanceof HttpError) {
     return res.status(err.status).json({ error: err.code, message: err.message });
   }
+  // PostgreSQL unique_violation that slipped past an explicit check (e.g. a race)
+  if (typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505') {
+    return res.status(409).json({ error: 'conflict' });
+  }
   console.error(err);
   res.status(500).json({ error: 'internal_error' });
 }

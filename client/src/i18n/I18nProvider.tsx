@@ -33,7 +33,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [lang]);
 
   const value = useMemo<I18nValue>(
-    () => ({ lang, setLang, t: (key) => messages[lang][key] }),
+    () => ({ lang, setLang, t: (key) => messages[lang][key] ?? key }),
     [lang],
   );
 

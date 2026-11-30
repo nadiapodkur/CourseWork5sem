@@ -1,0 +1,93 @@
+/**
+ * Tiny API client.
+ * - Access token is kept in memory only (not localStorage) to limit XSS impact.
+ * - Refresh token is an httpOnly cookie; on a 401 we refresh once and retry.
+ */
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    public readonly issues?: { path: (string | number)[]; message: string }[],
+  ) {
+    super(code);
+  }
+}
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'owner' | 'platform_admin';
+  emailVerified: boolean;
+  createdAt: string;
+}
+
+export interface Forum {
+  id: string;
+  name: string;
+  subdomain: string;
+  planCode: 'free' | 'pro' | 'business';
+  status: 'provisioning' | 'active' | 'blocked' | 'failed';
+  createdAt: string;
+  provisionedAt: string | null;
+}
+
+export interface SessionResponse {
+  user: User;
+  accessToken: string;
+}
+
+let accessToken: string | null = null;
+let refreshing: Promise<SessionResponse | null> | null = null;
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
+async function parse<T>(res: Response): Promise<T> {
+  if (res.status === 204) return undefined as T;
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      typeof body.error === 'string' ? body.error : 'network_error',
+      body.issues as ApiError['issues'],
+    );
+  }
+  return body as T;
+}
+
+/** Exchanges the refresh cookie for a new access token. Concurrent callers share one request. */
+export function refreshSession(): Promise<SessionResponse | null> {
+  refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+    .then((r) => (r.ok ? (r.json() as Promise<SessionResponse>) : null))
+    .then((s) => {
+      setAccessToken(s?.accessToken ?? null);
+      return s;
+    })
+    .catch(() => null)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const doFetch = () =>
+    fetch(path, {
+      method: init.method ?? 'GET',
+      credentials: 'include',
+      headers: {
+        ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+
+  let res = await doFetch();
+  if (res.status === 401 && accessToken && !path.startsWith('/api/auth/')) {
+    if (await refreshSession()) res = await doFetch();
+  }
+  return parse<T>(res);
+}

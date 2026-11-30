@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type { NextFunction, Request, Response } from 'express';
 import { config } from '../config.js';
 import { pool } from '../db/pool.js';
@@ -31,15 +32,16 @@ export function subdomainFromHost(host: string | undefined, baseDomain: string):
 
 /**
  * Resolves the tenant from the Host header (subdomain or custom domain).
- * Requests to the bare platform domain pass through with no tenant.
- * Unknown or blocked forums get 404 / 403.
+ * Requests to the bare platform domain (or `www.`, or a raw IP address, which can never be a
+ * forum's custom domain) pass through with no tenant. Unknown or blocked forums get 404 / 403.
  */
 export async function resolveTenant(req: Request, res: Response, next: NextFunction) {
-  const host = req.headers.host;
-  const sub = subdomainFromHost(host, config.BASE_DOMAIN);
-  const hostname = host?.split(':')[0]?.toLowerCase();
+  const hostname = (req.hostname ?? '').replace(/^\[|\]$/g, '').toLowerCase();
+  const sub = subdomainFromHost(hostname, config.BASE_DOMAIN);
 
-  if (!sub && hostname === config.BASE_DOMAIN) return next();
+  const isPlatformHost =
+    hostname === config.BASE_DOMAIN || hostname === `www.${config.BASE_DOMAIN}` || isIP(hostname) !== 0;
+  if (isPlatformHost || (!sub && !hostname)) return next();
 
   const { rows } = await pool.query<{
     id: string;

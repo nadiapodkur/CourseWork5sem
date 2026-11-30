@@ -1,21 +1,39 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { config } from './config.js';
+import { ConsoleMailer, type Mailer } from './lib/mailer.js';
+import { platformOnly } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { resolveTenant } from './middleware/tenant.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createAdminRouter, createForumsRouter } from './routes/forums.js';
 import { healthRouter } from './routes/health.js';
 
+export interface AppDeps {
+  mailer?: Mailer;
+}
+
 /** Builds the Express application. Kept separate from `listen` so tests can import it. */
-export function createApp() {
+export function createApp(deps: AppDeps = {}) {
+  const mailer = deps.mailer ?? new ConsoleMailer();
   const app = express();
 
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: config.CLIENT_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
-  app.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false }));
+  app.use(cookieParser());
+  app.use(
+    rateLimit({
+      windowMs: 60_000,
+      limit: config.NODE_ENV === 'test' ? 10_000 : 300,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+    }),
+  );
 
   app.use('/health', healthRouter);
 
@@ -25,6 +43,12 @@ export function createApp() {
   api.get('/', (req, res) => {
     res.json({ name: 'forum-builder', tenant: req.tenant?.subdomain ?? null });
   });
+
+  // Platform-level API (bare domain only)
+  api.use('/auth', platformOnly, createAuthRouter(mailer));
+  api.use('/forums', platformOnly, createForumsRouter());
+  api.use('/admin', platformOnly, createAdminRouter());
+
   app.use('/api', api);
 
   app.use(notFound);
