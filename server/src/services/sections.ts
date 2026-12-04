@@ -1,3 +1,4 @@
+import { keyof } from 'zod/v4';
 import { withTenant } from '../db/tenant.js';
 import { HttpError } from '../middleware/error.js';
 /**
@@ -26,6 +27,14 @@ export interface CreateSectionInput {
   visibility: SectionVisibility;
 }
 
+export interface UpdateSectionInput {
+  title?: string | undefined;
+  description?: string | null | undefined;
+  parentId?: string | null | undefined;
+  visibility?: SectionVisibility | undefined;
+  position?: number | undefined;
+}
+
 /** Row exactly as PostgreSQL returns it (snake_case, Date objects). */
 interface SectionRow {
   id: string;
@@ -38,6 +47,14 @@ interface SectionRow {
 }
 
 const SECTION_COLUMNS = 'id, parent_id, title, description, position, visibility, created_at';
+
+const UPDATE_SECTION_COLUMNS: Record<keyof UpdateSectionInput, string> = {
+  title: 'title',
+  description: 'description',
+  parentId: 'parent_id',
+  visibility: 'visibility',
+  position: 'position',
+};
 
 function toSection(r: SectionRow): Section {
   return {
@@ -100,5 +117,37 @@ export async function createSection(schema: string, input: CreateSectionInput): 
       [parentId, input.title, input.description ?? null, input.visibility],
     );
     return toSection(rows[0]!);
+  });
+}
+
+export async function updateSection(schema: string, id: string, input: UpdateSectionInput): Promise<Section> {
+  return withTenant(schema, async (client) => {
+    if (input.parentId) {
+      if (input.parentId === id) {
+        throw new HttpError(400, 'parent_is_self');
+      }
+      const parent = await client.query('SELECT 1 FROM sections WHERE id = $1', [input.parentId]);
+      if (!parent.rowCount) throw new HttpError(400, 'parent_not_found');
+    }
+
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    for (const [field, column] of Object.entries(UPDATE_SECTION_COLUMNS)) {
+      const value = input[field as keyof UpdateSectionInput];
+      if (value === undefined) continue;
+      values.push(value);
+      sets.push(`${column} = $${values.length}`);
+    }
+    if (sets.length === 0) throw new HttpError(400, 'nothing_to_update');
+
+    values.push(id);
+    const { rows } = await client.query<SectionRow>(
+      `UPDATE sections SET ${sets.join(', ')} WHERE id = $${values.length}
+       RETURNING ${SECTION_COLUMNS}`,
+      values,
+    );
+    const row = rows[0];
+    if (!row) throw new HttpError(404, 'section_not_found');
+    return toSection(row);
   });
 }

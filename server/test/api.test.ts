@@ -183,10 +183,37 @@ describe.skipIf(!enabled)('API (integration)', () => {
     expect(orphan.body.error).toBe('parent_not_found');
   });
 
+  it('updates only the fields that were sent', async () => {
+    const host = { Host: 'demo.localhost' };
+    const created = await request(app)
+      .post('/api/sections')
+      .set(host)
+      .send({ title: 'Стара назва', description: 'Опис' })
+      .expect(201);
+    const id = created.body.section.id;
+
+    const renamed = await request(app).patch(`/api/sections/${id}`).set(host).send({ title: 'Нова назва' }).expect(200);
+    expect(renamed.body.section).toMatchObject({ title: 'Нова назва', description: 'Опис', visibility: 'public' });
+
+    const cleared = await request(app)
+      .patch(`/api/sections/${id}`)
+      .set(host)
+      .send({ description: null, position: 5 })
+      .expect(200);
+    expect(cleared.body.section).toMatchObject({ title: 'Нова назва', description: null, position: 5 });
+
+    await request(app).patch(`/api/sections/${id}`).set(host).send({}).expect(400);
+    await request(app).patch(`/api/sections/${id}`).set(host).send({ parentId: id }).expect(400);
+    await request(app)
+      .patch('/api/sections/11111111-1111-4111-8111-111111111111')
+      .set(host)
+      .send({ title: 'Ніхто' })
+      .expect(404);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);
-    // Re-using the old cookie looks like theft: all sessions are revoked.
     await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(401);
     await request(app).post('/api/auth/refresh').set('Cookie', second).expect(401);
   });

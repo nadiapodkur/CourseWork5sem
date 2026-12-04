@@ -14,6 +14,14 @@ const CreateSectionBody = z.object({
   visibility: z.enum(['public', 'members', 'staff']).default('public'),
 });
 
+const UpdateSectionBody = z.object({
+  title: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(500).nullable(),
+  parentId: z.string().uuid().nullable(),
+  visibility: z.enum(['public', 'members', 'staff']),
+  position: z.number().int().min(0),
+}).partial();
+
 export function createSectionsRouter() {
   const router = Router();
 
@@ -31,6 +39,12 @@ export function createSectionsRouter() {
     const body = CreateSectionBody.parse(req.body);
     const section = await sections.createSection(req.tenant!.schemaName, body);
     res.status(201).json({ section });
+  });
+
+  router.patch('/:id', async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const body = UpdateSectionBody.parse(req.body);
+    res.json({ section: await sections.updateSection(req.tenant!.schemaName, id, body) });
   });
 
   return router;
