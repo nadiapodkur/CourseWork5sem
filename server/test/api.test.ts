@@ -188,19 +188,19 @@ describe.skipIf(!enabled)('API (integration)', () => {
     const created = await request(app)
       .post('/api/sections')
       .set(host)
-      .send({ title: 'Стара назва', description: 'Опис' })
+      .send({ title: 'Old name', description: 'Description' })
       .expect(201);
     const id = created.body.section.id;
 
     const renamed = await request(app).patch(`/api/sections/${id}`).set(host).send({ title: 'Нова назва' }).expect(200);
-    expect(renamed.body.section).toMatchObject({ title: 'Нова назва', description: 'Опис', visibility: 'public' });
+    expect(renamed.body.section).toMatchObject({ title: 'New name', description: 'Description', visibility: 'public' });
 
     const cleared = await request(app)
       .patch(`/api/sections/${id}`)
       .set(host)
       .send({ description: null, position: 5 })
       .expect(200);
-    expect(cleared.body.section).toMatchObject({ title: 'Нова назва', description: null, position: 5 });
+    expect(cleared.body.section).toMatchObject({ title: 'New name', description: null, position: 5 });
 
     await request(app).patch(`/api/sections/${id}`).set(host).send({}).expect(400);
     await request(app).patch(`/api/sections/${id}`).set(host).send({ parentId: id }).expect(400);
