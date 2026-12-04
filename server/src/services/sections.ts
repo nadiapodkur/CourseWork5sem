@@ -151,3 +151,25 @@ export async function updateSection(schema: string, id: string, input: UpdateSec
     return toSection(row);
   });
 }
+
+export async function deleteSection(schema: string, id: string): Promise<void> {
+  return withTenant(schema, async (client) => {
+        const { rows } = await client.query<{ topics: number; children: number }>(
+      `SELECT (SELECT COUNT(*) FROM topics WHERE section_id = $1):: int AS topics,
+       (SELECT COUNT(*) FROM sections WHERE parent_id = $1):: int AS children
+       FROM sections s
+       WHERE s.id = $1`,
+      [id],
+    );
+    const info = rows[0];
+    if(!info) throw new HttpError(404, 'section_not_found');
+    if(info.topics > 0) throw new HttpError(409, 'section_not_empty');
+    if (info.children > 0) throw new HttpError(409, 'section_has_children');
+
+    await client.query(
+      `DELETE FROM sections WHERE id = $1`,
+      [id],
+    );
+
+  });
+}

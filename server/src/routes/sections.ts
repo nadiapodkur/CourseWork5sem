@@ -47,5 +47,11 @@ export function createSectionsRouter() {
     res.json({ section: await sections.updateSection(req.tenant!.schemaName, id, body) });
   });
 
+  router.delete('/:id', async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    await sections.deleteSection(req.tenant!.schemaName, id);
+    res.status(204).end();
+  });
+
   return router;
 }

@@ -192,7 +192,7 @@ describe.skipIf(!enabled)('API (integration)', () => {
       .expect(201);
     const id = created.body.section.id;
 
-    const renamed = await request(app).patch(`/api/sections/${id}`).set(host).send({ title: 'Нова назва' }).expect(200);
+    const renamed = await request(app).patch(`/api/sections/${id}`).set(host).send({ title: 'New name' }).expect(200);
     expect(renamed.body.section).toMatchObject({ title: 'New name', description: 'Description', visibility: 'public' });
 
     const cleared = await request(app)
@@ -209,6 +209,34 @@ describe.skipIf(!enabled)('API (integration)', () => {
       .set(host)
       .send({ title: 'Ніхто' })
       .expect(404);
+  });
+
+  it('deletes only empty sections without subsections', async () => {
+    const host = { Host: 'demo.localhost' };
+    const create = (body: object) =>
+      request(app).post('/api/sections').set(host).send(body).expect(201);
+
+    const parent = (await create({ title: 'Parent' })).body.section;
+    const child = (await create({ title: 'Child', parentId: parent.id })).body.section;
+
+    const hasChildren = (await request(app).delete(`/api/sections/${parent.id}`).set(host).expect(409));
+    expect(hasChildren.body.error).toBe('section_has_children');
+
+    const { rows } = await pool.query<{ schema_name: string }>(
+    "SELECT schema_name FROM public.tenants WHERE subdomain = 'demo'",);
+    const schema = rows[0]!.schema_name;
+    await pool.query(
+      `INSERT INTO "${schema}".topics (section_id, author_id, title)
+      SELECT $1, id, 'Test theme' FROM "${schema}".members WHERE role = 'owner'`,
+      [child.id],
+    );
+    const notEmpty = (await request(app).delete(`/api/sections/${child.id}`).set(host).expect(409));
+    expect(notEmpty.body.error).toBe('section_not_empty');
+
+    const empty = (await create({ title: 'Empty' })).body.section;
+    await request(app).delete(`/api/sections/${empty.id}`).set(host).expect(204);
+    await request(app).delete(`/api/sections/${empty.id}`).set(host).expect(404);
+    await request(app).get(`/api/sections/${empty.id}`).set(host).expect(404);
   });
 
   it('rotates refresh tokens and revokes everything on reuse', async () => {
