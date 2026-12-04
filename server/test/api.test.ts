@@ -122,6 +122,67 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).post('/api/auth/login').set('Host', 'demo.localhost').send({}).expect(404);
   });
 
+  it('lists the starter section of a new forum, only on the forum host', async () => {
+    const res = await request(app).get('/api/sections').set('Host', 'demo.localhost').expect(200);
+    expect(res.body.sections).toHaveLength(1);
+    expect(res.body.sections[0]).toMatchObject({
+      title: 'Загальне обговорення',
+      parentId: null,
+      visibility: 'public',
+    });
+    // The platform domain has no forum, so there are no sections to list.
+    await request(app).get('/api/sections').expect(400, { error: 'tenant_required' });
+  });
+
+  it('returns one section by id, 404 for an unknown id, 400 for a bad id', async () => {
+    const host = { Host: 'demo.localhost' };
+    const list = await request(app).get('/api/sections').set(host).expect(200);
+    const id = list.body.sections[0].id;
+
+    const one = await request(app).get(`/api/sections/${id}`).set(host).expect(200);
+    expect(one.body.section.title).toBe('Загальне обговорення');
+
+    await request(app).get('/api/sections/11111111-1111-4111-8111-111111111111').set(host).expect(404);
+    await request(app).get('/api/sections/not-a-uuid').set(host).expect(400);
+  });
+
+  it('creates sections at the end of their level and validates the body', async () => {
+    const host = { Host: 'demo.localhost' };
+
+    const top = await request(app)
+      .post('/api/sections')
+      .set(host)
+      .send({ title: '  Питання  ', description: 'Задавайте питання тут' })
+      .expect(201);
+    expect(top.body.section).toMatchObject({ title: 'Питання', position: 1, parentId: null, visibility: 'public' });
+
+    const child = await request(app)
+      .post('/api/sections')
+      .set(host)
+      .send({ title: 'Новачкам', parentId: top.body.section.id })
+      .expect(201);
+    expect(child.body.section).toMatchObject({ parentId: top.body.section.id, position: 0 });
+
+    await request(app)
+      .post('/api/sections')
+      .set(host)
+      .send({ title: 'x'})
+      .expect(400);
+
+    await request(app)
+      .post('/api/sections')
+      .set(host)
+      .send({ title: 'Ok', visibility: 'secret' })
+      .expect(400);
+
+    const orphan = await request(app)
+      .post('/api/sections')
+      .set(host)
+      .send({ title: 'Orphan', parentId: '11111111-1111-4111-8111-111111111111' })
+      .expect(400);
+    expect(orphan.body.error).toBe('parent_not_found');
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);

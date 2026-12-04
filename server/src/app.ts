@@ -7,10 +7,11 @@ import { config } from './config.js';
 import { ConsoleMailer, type Mailer } from './lib/mailer.js';
 import { platformOnly } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/error.js';
-import { resolveTenant } from './middleware/tenant.js';
+import { requireTenant, resolveTenant } from './middleware/tenant.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter, createForumsRouter } from './routes/forums.js';
 import { healthRouter } from './routes/health.js';
+import { createSectionsRouter } from './routes/sections.js';
 
 export interface AppDeps {
   mailer?: Mailer;
@@ -48,6 +49,9 @@ export function createApp(deps: AppDeps = {}) {
   api.use('/auth', platformOnly, createAuthRouter(mailer));
   api.use('/forums', platformOnly, createForumsRouter());
   api.use('/admin', platformOnly, createAdminRouter());
+
+  // Forum-level API (forum subdomain or custom domain only)
+  api.use('/sections', requireTenant, createSectionsRouter());
 
   app.use('/api', api);
 

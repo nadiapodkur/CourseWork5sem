@@ -1,0 +1,104 @@
+import { withTenant } from '../db/tenant.js';
+import { HttpError } from '../middleware/error.js';
+/**
+ * Forum sections (ТЗ п. 4.1.3): a tree of categories that hold topics.
+ * Every query runs inside `withTenant`, so table names resolve to the
+ * current forum's schema and can never reach another forum's data.
+ */
+
+export type SectionVisibility = 'public' | 'members' | 'staff';
+
+/** Section as returned by the API (camelCase, ISO dates). */
+export interface Section {
+  id: string;
+  parentId: string | null;
+  title: string;
+  description: string | null;
+  position: number;
+  visibility: SectionVisibility;
+  createdAt: string;
+}
+
+export interface CreateSectionInput {
+  title: string;
+  description?: string | undefined;
+  parentId?: string | undefined;
+  visibility: SectionVisibility;
+}
+
+/** Row exactly as PostgreSQL returns it (snake_case, Date objects). */
+interface SectionRow {
+  id: string;
+  parent_id: string | null;
+  title: string;
+  description: string | null;
+  position: number;
+  visibility: SectionVisibility;
+  created_at: Date;
+}
+
+const SECTION_COLUMNS = 'id, parent_id, title, description, position, visibility, created_at';
+
+function toSection(r: SectionRow): Section {
+  return {
+    id: r.id,
+    parentId: r.parent_id,
+    title: r.title,
+    description: r.description,
+    position: r.position,
+    visibility: r.visibility,
+    createdAt: r.created_at.toISOString(),
+  };
+}
+
+/**
+ * Lists the forum's sections in display order.
+ * For now only `public` sections are returned: member sign-in (step 3.1) will
+ * add `members` / `staff` sections depending on the visitor's role.
+ */
+export async function listSections(schema: string): Promise<Section[]> {
+  return withTenant(schema, async (client) => {
+    const { rows } = await client.query<SectionRow>(
+      `SELECT ${SECTION_COLUMNS}
+         FROM sections
+        WHERE visibility = 'public'
+        ORDER BY position, created_at`,
+    );
+    return rows.map(toSection);
+  });
+}
+
+export async function getSection(schema: string, id: string): Promise<Section> {
+  return withTenant(schema, async (client) => {
+    const { rows } = await client.query<SectionRow>(
+      `SELECT ${SECTION_COLUMNS}
+         FROM sections
+        WHERE id = $1 AND visibility = 'public'`,
+      [id],
+    );
+    const row = rows[0];
+    if (!row) throw new HttpError(404, 'section_not_found');
+    return toSection(row);
+  });
+}
+
+export async function createSection(schema: string, input: CreateSectionInput): Promise<Section> {
+  return withTenant(schema, async (client) => {
+    const parentId = input.parentId ?? null;
+
+    if (parentId) {
+      const parent = await client.query('SELECT 1 FROM sections WHERE id = $1', [parentId]);
+      if (!parent.rowCount) throw new HttpError(400, 'parent_not_found');
+    }
+
+    const { rows } = await client.query<SectionRow>(
+      `INSERT INTO sections (parent_id, title, description, visibility, position)
+       VALUES ($1, $2, $3, $4,
+       (SELECT COALESCE(MAX(position), -1) +1
+       FROM sections WHERE parent_id IS NOT DISTINCT FROM $1))
+       RETURNING ${SECTION_COLUMNS}`,
+      [parentId, input.title, input.description ?? null, input.visibility],
+    );
+    return toSection(rows[0]!);
+  });
+}
