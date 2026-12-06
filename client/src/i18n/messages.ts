@@ -14,6 +14,12 @@ export const uk = {
   'a11y.switchTheme': 'Змінити тему',
   'sections.title': 'Розділи форуму',
   'sections.empty': 'Розділів ще немає',
+  'sections.createTitle': 'Новий розділ',
+  'sections.name': 'Назва',
+  'sections.description': 'Опис розділу(не обовʼязково)',
+  'sections.create': 'Створити',
+  'sections.parent_not_found': 'Батьківський розділ не знайдено.',
+
 
   'nav.login': 'Увійти',
   'nav.register': 'Реєстрація',
@@ -98,6 +104,11 @@ export const en: Record<MessageKey, string> = {
   'a11y.switchTheme': 'Switch theme',
   'sections.title': 'Forum sections',
   'sections.empty': 'No sections yet',
+  'sections.createTitle': 'New section',
+  'sections.name': 'Title',
+  'sections.description': 'Description (optional)',
+  'sections.create': 'Create',
+  'sections.parent_not_found': 'Parent section not found.',
 
   'nav.login': 'Sign in',
   'nav.register': 'Sign up',
