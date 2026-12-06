@@ -3,6 +3,15 @@
  * - Access token is kept in memory only (not localStorage) to limit XSS impact.
  * - Refresh token is an httpOnly cookie; on a 401 we refresh once and retry.
  */
+export interface Section {
+  id: string;
+  parentId: string | null;
+  title: string;
+  description: string | null;
+  position: number;
+  visibility: 'public' | 'membes' | 'staff';
+  createdAt: string;
+}
 
 export class ApiError extends Error {
   constructor(

@@ -1,4 +1,3 @@
-import { keyof } from 'zod/v4';
 import { withTenant } from '../db/tenant.js';
 import { HttpError } from '../middleware/error.js';
 /**

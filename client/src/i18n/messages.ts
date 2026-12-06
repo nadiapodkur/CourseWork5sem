@@ -12,6 +12,8 @@ export const uk = {
   'notFound.back': 'На головну',
   'a11y.switchLang': 'Змінити мову',
   'a11y.switchTheme': 'Змінити тему',
+  'sections.title': 'Розділи форуму',
+  'sections.empty': 'Розділів ще немає',
 
   'nav.login': 'Увійти',
   'nav.register': 'Реєстрація',
@@ -94,6 +96,8 @@ export const en: Record<MessageKey, string> = {
   'notFound.back': 'Back to home',
   'a11y.switchLang': 'Switch language',
   'a11y.switchTheme': 'Switch theme',
+  'sections.title': 'Forum sections',
+  'sections.empty': 'No sections yet',
 
   'nav.login': 'Sign in',
   'nav.register': 'Sign up',
