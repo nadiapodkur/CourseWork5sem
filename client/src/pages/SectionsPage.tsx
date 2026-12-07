@@ -8,6 +8,7 @@ export function SectionsPage() {
   const [sections, setSections] = useState<Section[] | null>(null);
   const toMessare = useErrorMessage();
   const [err, setErr] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   async function load() {
     const r = await api<{ sections: Section[] }>('/api/sections');
@@ -42,11 +43,25 @@ export function SectionsPage() {
             <ul className="forum-list">
               {sections.map((s) => (
                 <li key={s.id} className="card forum-item">
-                  <div>
-                  <strong>{s.title}</strong>
-                    {s.description && <div className="muted small">{s.description}</div>}
-                  </div>
-                  <button type="button" onClick={() => void remove(s)}>{t('sections.delete')}</button>
+                  {editingId === s.id ? (
+                    <EditSectionForm
+                      section={s}
+                      onCancel={() => setEditingId(null)}
+                      onSaved={async () => {
+                        setEditingId(null);
+                        await load();
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <div>
+                        <strong>{s.title}</strong>
+                        {s.description && <div className="muted small">{s.description}</div>}
+                      </div>
+                      <button type="button" onClick={() => setEditingId(s.id)}>{t('sections.edit')}</button>
+                      <button type="button" onClick={() => void remove(s)}>{t('sections.delete')}</button>
+                    </>
+                  )}
                 </li>
               ))}
           </ul>
@@ -96,6 +111,51 @@ function CreateSectionForm({ onCreated }: { onCreated: () => Promise<void> }) {
       <button className="primary" disabled={busy}>
         {t('sections.create')}
       </button>
+    </form>
+  );
+}
+
+function EditSectionForm({ section, onCancel, onSaved }: {
+  section: Section;
+  onCancel: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const toMessage = useErrorMessage();
+  const [title, setTitle] = useState(section.title);
+  const [description, setDescription] = useState(section.description ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/api/sections/${section.id}`, {
+        method: 'PATCH',
+        body:{ title, description: description || null },
+      })
+      await onSaved();
+    } catch (err) {
+      setErr(toMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="stack" style={{ flex: 1 }} onSubmit={submit}>
+      <Field id={`edit-title-${section.id}`} label={t('sections.name')} required minLength={2} maxLength={80}
+        value={title} onChange={(e) => setTitle(e.target.value)}
+      />
+      <Field id={`edit-description-${section.id}`} label={t('sections.description')} maxLength={500}
+        value={description} onChange={(e) => setDescription(e.target.value)}
+      />
+      <FormError message={err} />
+      <div className="header-actions">
+        <button className="primary" disabled={busy}>{t('sections.save')}</button>
+        <button type="button" onClick={onCancel}>{t('sections.cancel')}</button>
+      </div>
     </form>
   );
 }
