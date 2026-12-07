@@ -5,7 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { config } from './config.js';
 import { ConsoleMailer, type Mailer } from './lib/mailer.js';
-import { platformOnly } from './middleware/auth.js';
+import { platformOnly, loadMember } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/error.js';
 import { requireTenant, resolveTenant } from './middleware/tenant.js';
 import { createAuthRouter } from './routes/auth.js';
@@ -51,7 +51,7 @@ export function createApp(deps: AppDeps = {}) {
   api.use('/admin', platformOnly, createAdminRouter());
 
   // Forum-level API (forum subdomain or custom domain only)
-  api.use('/sections', requireTenant, createSectionsRouter());
+  api.use('/sections', requireTenant, loadMember, createSectionsRouter());
 
   app.use('/api', api);
 

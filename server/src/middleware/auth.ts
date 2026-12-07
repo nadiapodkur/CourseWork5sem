@@ -1,10 +1,18 @@
 import type { NextFunction, Request, Response } from 'express';
-import { verifyAccessToken, type AccessClaims, type PlatformRole } from '../auth/tokens.js';
 import { HttpError } from './error.js';
+import { hasForumRole, type ForumRole } from '../auth/roles.js';
+import {
+  verifyAccessToken,
+  verifyMemberToken,
+  type AccessClaims,
+  type PlatformRole,
+  type MemberClaims,
+} from '../auth/tokens.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
     user?: AccessClaims;
+    member?: MemberClaims;
   }
 }
 
@@ -33,4 +41,28 @@ export function requireRole(...roles: PlatformRole[]) {
 export function platformOnly(req: Request, _res: Response, next: NextFunction) {
   if (req.tenant) throw new HttpError(404, 'not_found');
   next();
+}
+
+function bearerToken(req: Request ): string | null {
+  const header = req.headers.authorization;
+  return header?.startsWith('Bearer ') ? header.slice(7) : null;
+}
+
+export async function loadMember(req: Request, _res: Response, next: NextFunction) {
+  const token = bearerToken(req);
+  if(!token || !req.tenant) return next();
+  try {
+    req.member = await verifyMemberToken(req.tenant.id, token);
+  } catch {
+    throw new HttpError(401, 'invalid_token');
+  }
+  next();
+}
+
+export function requireForumRole(min: ForumRole) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.member) throw new HttpError(401, 'unauthenticated');
+    if(!hasForumRole(req.member.role, min)) throw new HttpError(403, 'forbidden');
+    next();
+  };
 }
