@@ -6,10 +6,23 @@ import { Field, FormError, useErrorMessage } from '../components/Form';
 export function SectionsPage() {
   const { t } = useI18n();
   const [sections, setSections] = useState<Section[] | null>(null);
+  const toMessare = useErrorMessage();
+  const [err, setErr] = useState<string | null>(null);
 
   async function load() {
     const r = await api<{ sections: Section[] }>('/api/sections');
     setSections(r.sections);
+  }
+
+  async function remove(s: Section) {
+    if (!window.confirm(t('sections.confirmDelete').replace('{title}', s.title))) return;
+    setErr(null);
+    try {
+      await api(`/api/sections/${s.id}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setErr(toMessare(err));
+    }
   }
 
   useEffect(() => {
@@ -19,6 +32,7 @@ export function SectionsPage() {
   return (
     <section className="stack">
       <h1>{t('sections.title')}</h1>
+      <FormError message={err} />
 
       {sections == null ? (
         <p className= "muted" role = "status">{t('status.loading')}</p>
@@ -27,9 +41,12 @@ export function SectionsPage() {
         ) : (
             <ul className="forum-list">
               {sections.map((s) => (
-                <li key={s.id} className="card">
+                <li key={s.id} className="card forum-item">
+                  <div>
                   <strong>{s.title}</strong>
-                  {s.description && <div className="muted">{s.description}</div>}
+                    {s.description && <div className="muted small">{s.description}</div>}
+                  </div>
+                  <button type="button" onClick={() => void remove(s)}>{t('sections.delete')}</button>
                 </li>
               ))}
           </ul>

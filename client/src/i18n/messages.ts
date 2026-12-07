@@ -18,7 +18,12 @@ export const uk = {
   'sections.name': 'Назва',
   'sections.description': 'Опис розділу(не обовʼязково)',
   'sections.create': 'Створити',
-  'sections.parent_not_found': 'Батьківський розділ не знайдено.',
+  'error.parent_not_found': 'Батьківський розділ не знайдено.',
+  'sections.delete': 'Видалити',
+  'sections.confirmDelete': 'Видалити розділ «{title}»?',
+  'error.section_not_found': 'Розділ не знайдено.',
+  'error.section_not_empty': 'У розділі є теми — спочатку видаліть або перенесіть їх.',
+  'error.section_has_children': 'У розділі є підрозділи — спочатку видаліть їх.',
 
 
   'nav.login': 'Увійти',
@@ -108,7 +113,12 @@ export const en: Record<MessageKey, string> = {
   'sections.name': 'Title',
   'sections.description': 'Description (optional)',
   'sections.create': 'Create',
-  'sections.parent_not_found': 'Parent section not found.',
+  'sections.delete': 'Delete',
+  'error.parent_not_found': 'Parent section not found.',
+  'sections.confirmDelete': 'Delete section “{title}”?',
+  'error.section_not_found': 'Section not found.',
+  'error.section_not_empty': 'The section has topics — delete or move them first.',
+  'error.section_has_children': 'The section has subsections — delete them first.',
 
   'nav.login': 'Sign in',
   'nav.register': 'Sign up',
