@@ -12,6 +12,8 @@ import { createAuthRouter } from './routes/auth.js';
 import { createAdminRouter, createForumsRouter } from './routes/forums.js';
 import { healthRouter } from './routes/health.js';
 import { createSectionsRouter } from './routes/sections.js';
+import { createMemberRouter } from './routes/members.js';
+
 
 export interface AppDeps {
   mailer?: Mailer;
@@ -49,6 +51,7 @@ export function createApp(deps: AppDeps = {}) {
   api.use('/auth', platformOnly, createAuthRouter(mailer));
   api.use('/forums', platformOnly, createForumsRouter());
   api.use('/admin', platformOnly, createAdminRouter());
+  api.use('/members', requireTenant, loadMember, createMemberRouter());
 
   // Forum-level API (forum subdomain or custom domain only)
   api.use('/sections', requireTenant, loadMember, createSectionsRouter());
