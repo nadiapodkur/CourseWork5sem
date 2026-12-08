@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as sections from '../services/sections.js';
 import { z } from 'zod';
+import { requireForumRole } from '../middleware/auth.js';
 
 /**
  * Forum sections: /api/sections/* on a forum host (demo.localhost).
@@ -35,19 +36,19 @@ export function createSectionsRouter() {
     res.json({ section: await sections.getSection(req.tenant!.schemaName, id) });
   });
 
-  router.post('/', async (req, res) => {
+  router.post('/', requireForumRole('admin'), async (req, res) => {
     const body = CreateSectionBody.parse(req.body);
     const section = await sections.createSection(req.tenant!.schemaName, body);
     res.status(201).json({ section });
   });
 
-  router.patch('/:id', async (req, res) => {
+  router.patch('/:id', requireForumRole('admin'), async (req, res) => {
     const id = z.string().uuid().parse(req.params.id);
     const body = UpdateSectionBody.parse(req.body);
     res.json({ section: await sections.updateSection(req.tenant!.schemaName, id, body) });
   });
 
-  router.delete('/:id', async (req, res) => {
+  router.delete('/:id', requireForumRole('admin'), async (req, res) => {
     const id = z.string().uuid().parse(req.params.id);
     await sections.deleteSection(req.tenant!.schemaName, id);
     res.status(204).end();

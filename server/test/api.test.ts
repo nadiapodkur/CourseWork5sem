@@ -146,8 +146,58 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).get('/api/sections/not-a-uuid').set(host).expect(400);
   });
 
-  it('creates sections at the end of their level and validates the body', async () => {
+  let ownerToken = '';
+
+  it('signs forum members in and lets only admins create sections', async () => {
     const host = { Host: 'demo.localhost' };
+
+    const owner = await request(app)
+      .post('/api/members/login')
+      .set(host)
+      .send({ email: 'owner@example.com', password: 'secret123' })
+      .expect(200);
+    expect(owner.body.member.role).toBe('owner');
+    ownerToken = owner.body.token;
+
+    const member = await request(app)
+      .post('/api/members/register')
+      .set(host)
+      .send({ email: 'member@example.com', password: 'secret123', displayName: 'Member' })
+      .expect(201);
+    expect(member.body.member.role).toBe('member');
+    const memberAuth = { ...host, Authorization: `Bearer ${member.body.token}` };
+
+    const me = await request(app)
+      .get('/api/members/me')
+      .set(memberAuth)
+      .expect(200);
+    expect(me.body.member.email).toBe('member@example.com');
+
+    await request(app)
+      .post('/api/sections')
+      .set(host)
+      .send({ title: 'By guest' })
+      .expect(401);
+
+    await request(app)
+      .post('/api/sections')
+      .set(memberAuth)
+      .send({ title: 'By member' })
+      .expect(403);
+
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const created = await request(app)
+      .post('/api/sections')
+      .set(ownerAuth)
+      .send({ title: 'By owner' })
+      .expect(201);
+    const id = created.body.section.id;
+    await request(app).delete(`/api/sections/${id}`).set(memberAuth).expect(403);
+    await request(app).delete(`/api/sections/${id}`).set(ownerAuth).expect(204);
+  });
+
+  it('creates sections at the end of their level and validates the body', async () => {
+    const host = { Host: 'demo.localhost', Authorization: `Bearer ${ownerToken}` };
 
     const top = await request(app)
       .post('/api/sections')
@@ -184,7 +234,7 @@ describe.skipIf(!enabled)('API (integration)', () => {
   });
 
   it('updates only the fields that were sent', async () => {
-    const host = { Host: 'demo.localhost' };
+    const host = { Host: 'demo.localhost', Authorization: `Bearer ${ownerToken}` };
     const created = await request(app)
       .post('/api/sections')
       .set(host)
@@ -212,7 +262,7 @@ describe.skipIf(!enabled)('API (integration)', () => {
   });
 
   it('deletes only empty sections without subsections', async () => {
-    const host = { Host: 'demo.localhost' };
+    const host = { Host: 'demo.localhost', Authorization: `Bearer ${ownerToken}` };
     const create = (body: object) =>
       request(app).post('/api/sections').set(host).send(body).expect(201);
 
