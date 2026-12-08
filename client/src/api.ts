@@ -9,7 +9,15 @@ export interface Section {
   title: string;
   description: string | null;
   position: number;
-  visibility: 'public' | 'membes' | 'staff';
+  visibility: 'public' | 'members' | 'staff';
+  createdAt: string;
+}
+
+export interface Member {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'member' | 'moderator' | 'admin' | 'owner';
   createdAt: string;
 }
 

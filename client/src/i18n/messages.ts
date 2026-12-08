@@ -27,6 +27,10 @@ export const uk = {
   'error.section_not_found': 'Розділ не знайдено.',
   'error.section_not_empty': 'У розділі є теми — спочатку видаліть або перенесіть їх.',
   'error.section_has_children': 'У розділі є підрозділи — спочатку видаліть їх.',
+  'error.banned': 'Ваш обліковий запис на цьому форумі заблоковано.',
+  'error.unauthenticated': 'Увійдіть, щоб виконати цю дію.',
+  'error.forbidden': 'Недостатньо прав для цієї дії.',
+  'error.invalid_token': 'Сесія застаріла. Увійдіть знову.',
 
 
   'nav.login': 'Увійти',
@@ -125,6 +129,10 @@ export const en: Record<MessageKey, string> = {
   'error.section_not_found': 'Section not found.',
   'error.section_not_empty': 'The section has topics — delete or move them first.',
   'error.section_has_children': 'The section has subsections — delete them first.',
+  'error.banned': 'Your account on this forum is banned.',
+  'error.unauthenticated': 'Sign in to do this.',
+  'error.forbidden': "You don't have permission to do this.",
+  'error.invalid_token': 'Your session has expired. Please sign in again.',
 
   'nav.login': 'Sign in',
   'nav.register': 'Sign up',
