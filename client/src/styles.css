@@ -367,3 +367,13 @@ button:disabled {
   justify-content: center;
   gap: 0.75rem;
 }
+
+.field select,
+.inline-select {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}

@@ -507,6 +507,79 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await reply('Модератор може', ownerAuth).expect(201);
   });
 
+  it('moderates members: roles and bans apply at once and only downwards', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const login = (email: string) =>
+      request(app).post('/api/members/login').set(host).send({ email, password: 'secret123' });
+    const auth = async (email: string) => ({
+      ...host,
+      Authorization: `Bearer ${(await login(email).expect(200)).body.token}`,
+    });
+    const memberAuth = await auth('member@example.com');
+    const strangerAuth = await auth('stranger@example.com');
+
+    const list = await request(app).get('/api/members').set(ownerAuth).expect(200);
+    const byEmail = (email: string) =>
+      list.body.members.find((m: { email: string }) => m.email === email) as { id: string; role: string };
+    const owner = byEmail('owner@example.com');
+    const member = byEmail('member@example.com');
+    const stranger = byEmail('stranger@example.com');
+    expect(member.role).toBe('member');
+    await request(app).get('/api/members').set(memberAuth).expect(403);
+
+    // Promote: the member's *old* token immediately carries the new role (read from the DB).
+    const promoted = await request(app)
+      .patch(`/api/members/${member.id}/role`)
+      .set(ownerAuth)
+      .send({ role: 'moderator' })
+      .expect(200);
+    expect(promoted.body.member.role).toBe('moderator');
+    await request(app).get('/api/members').set(memberAuth).expect(200);
+
+    // Moderators may not change roles, nor ban someone of their own rank or above, nor themselves.
+    await request(app).patch(`/api/members/${stranger.id}/role`).set(memberAuth).send({ role: 'moderator' }).expect(403);
+    await request(app).post(`/api/members/${owner.id}/ban`).set(memberAuth).send({ days: 1 }).expect(403);
+    await request(app).post(`/api/members/${member.id}/ban`).set(memberAuth).send({ days: 1 }).expect(403);
+    await request(app).patch(`/api/members/${owner.id}/role`).set(ownerAuth).send({ role: 'member' }).expect(403);
+    await request(app).patch(`/api/members/${member.id}/role`).set(ownerAuth).send({ role: 'owner' }).expect(400);
+    await request(app).post(`/api/members/${stranger.id}/ban`).set(memberAuth).send({ days: 0 }).expect(400);
+    await request(app)
+      .post('/api/members/11111111-1111-4111-8111-111111111111/ban')
+      .set(memberAuth)
+      .send({ days: 1 })
+      .expect(404);
+
+    // Ban: the stranger's live token stops working for actions at once, and so does signing in.
+    const banned = await request(app)
+      .post(`/api/members/${stranger.id}/ban`)
+      .set(memberAuth)
+      .send({ days: 7, reason: 'спам' })
+      .expect(200);
+    expect(new Date(banned.body.member.bannedUntil).getTime()).toBeGreaterThan(Date.now());
+    const blocked = await request(app).get('/api/members/me').set(strangerAuth).expect(403);
+    expect(blocked.body.error).toBe('banned');
+    await request(app).get('/api/sections').set(strangerAuth).expect(200); // reading still works
+    expect((await login('stranger@example.com').expect(403)).body.error).toBe('banned');
+
+    await request(app).delete(`/api/members/${stranger.id}/ban`).set(memberAuth).expect(200);
+    await login('stranger@example.com').expect(200);
+
+    // Every action above is in the audit log, oldest first.
+    const { rows } = await pool.query<{ schema_name: string }>(
+      "SELECT schema_name FROM public.tenants WHERE subdomain = 'demo'",
+    );
+    const log = await pool.query<{ action: string; details: Record<string, unknown> }>(
+      `SELECT action, details FROM "${rows[0]!.schema_name}".audit_log ORDER BY id`,
+    );
+    expect(log.rows.map((r) => r.action)).toEqual(['member.role', 'member.ban', 'member.unban']);
+    expect(log.rows[0]!.details).toEqual({ from: 'member', to: 'moderator' });
+    expect(log.rows[1]!.details).toEqual({ days: 7, reason: 'спам' });
+
+    // Put the member back so later tests see the original roles.
+    await request(app).patch(`/api/members/${member.id}/role`).set(ownerAuth).send({ role: 'member' }).expect(200);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);

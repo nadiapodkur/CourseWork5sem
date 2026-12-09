@@ -10,6 +10,8 @@ export interface Member {
   email: string;
   displayName: string;
   role: ForumRole;
+  /** Set while the member is (or was) banned; compare with now to know if the ban is active. */
+  bannedUntil: string | null;
   createdAt: string;
 }
 
@@ -23,17 +25,19 @@ export interface MemberRow {
   email: string;
   display_name: string;
   role: ForumRole;
+  banned_until: Date | null;
   created_at: Date;
 }
 
-const MEMBER_COLUMNS = 'id, email, display_name, role, created_at';
+export const MEMBER_COLUMNS = 'id, email, display_name, role, banned_until, created_at';
 
-function toMember(r: MemberRow): Member {
+export function toMember(r: MemberRow): Member {
   return {
     id: r.id,
     email: r.email,
     displayName: r.display_name,
     role: r.role,
+    bannedUntil: r.banned_until ? r.banned_until.toISOString() : null,
     createdAt: r.created_at.toISOString(),
   };
 }
@@ -95,5 +99,24 @@ export async function getMember(schemaName: string, id: string): Promise<Member>
     const row = rows[0];
     if (!row) throw new HttpError(404, 'member_not_found');
     return toMember(row);
+  });
+}
+
+/**
+ * Current role and ban state, read on every request that carries a member token.
+ * The token proves who the member is; the database says what they may do now,
+ * so a ban or a role change takes effect immediately instead of after 15 minutes.
+ */
+export async function getMemberStatus(
+  schemaName: string,
+  id: string,
+): Promise<{ role: ForumRole; banned: boolean } | null> {
+  return withTenant(schemaName, async (client) => {
+    const { rows } = await client.query<{ role: ForumRole; banned: boolean }>(
+      `SELECT role, (banned_until IS NOT NULL AND banned_until > now()) AS banned
+         FROM members WHERE id = $1`,
+      [id],
+    );
+    return rows[0] ?? null;
   });
 }

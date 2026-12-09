@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasForumRole } from '../src/auth/roles.js';
+import { hasForumRole, outranks } from '../src/auth/roles.js';
 import { signMemberToken, verifyMemberToken } from '../src/auth/tokens.js';
 
 describe('hasForumRole', () => {
@@ -26,5 +26,19 @@ describe('member tokens', () => {
   it('rejects tokens from other forums', async () => {
     const token = await signMemberToken('forum-a', { sub: 'm1', role: 'admin' });
     await expect(verifyMemberToken('forum-b', token)).rejects.toThrow();
+  });
+
+});
+
+describe('outranks', () => {
+  it('is true only for a strictlyhigher role', () => {
+    expect(outranks('moderator', 'member')).toBe(true);
+    expect(outranks('owner', 'admin')).toBe(true);
+  });
+
+  it('is false for the same or lower role', () => {
+    expect(outranks('admin', 'admin')).toBe(false);
+    expect(outranks('member', 'moderator')).toBe(false);
+    expect(outranks('admin', 'owner')).toBe(false);
   });
 });

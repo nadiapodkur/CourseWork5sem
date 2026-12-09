@@ -42,11 +42,17 @@ export interface PostPage {
   total: number;
 }
 
+/** Forum roles, lowest first — the same order as on the server (`auth/roles.ts`). */
+export const FORUM_ROLES = ['member', 'moderator', 'admin', 'owner'] as const;
+export type ForumRole = (typeof FORUM_ROLES)[number];
+
 export interface Member {
   id: string;
   email: string;
   displayName: string;
-  role: 'member' | 'moderator' | 'admin' | 'owner';
+  role: ForumRole;
+  /** Ban end; the ban is active while this is in the future. */
+  bannedUntil: string | null;
   createdAt: string;
 }
 

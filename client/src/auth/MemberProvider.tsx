@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, setAccessToken, type Member } from '../api';
+import { api, FORUM_ROLES, setAccessToken, type ForumRole, type Member } from '../api';
 
 interface MemberSession {
   member: Member;
@@ -94,4 +94,9 @@ export function canManageForum(member: Member | null | undefined): boolean {
 /** Mirrors `hasForumRole(role, 'moderator')`: pin, lock, edit or delete anyone's posts. */
 export function canModerate(member: Member | null | undefined): boolean {
   return member?.role === 'moderator' || canManageForum(member);
+}
+
+/** Mirrors the server's `outranks`: you may act only on roles strictly below yours. */
+export function outranks(actor: ForumRole, target: ForumRole): boolean {
+  return FORUM_ROLES.indexOf(actor) > FORUM_ROLES.indexOf(target);
 }
