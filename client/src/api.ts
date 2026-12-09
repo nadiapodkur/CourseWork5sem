@@ -42,6 +42,20 @@ export interface PostPage {
   total: number;
 }
 
+export interface Report {
+  id: string;
+  reason: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  createdAt: string;
+  reporter: { id: string; displayName: string } | null;
+  post: {
+    id: string;
+    body: string;
+    author: { id: string; displayName: string };
+    topic: { id: string; title: string };
+  };
+}
+
 /** Forum roles, lowest first — the same order as on the server (`auth/roles.ts`). */
 export const FORUM_ROLES = ['member', 'moderator', 'admin', 'owner'] as const;
 export type ForumRole = (typeof FORUM_ROLES)[number];

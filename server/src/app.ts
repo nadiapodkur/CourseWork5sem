@@ -15,6 +15,7 @@ import { createSectionsRouter } from './routes/sections.js';
 import { createMemberRouter } from './routes/members.js';
 import { createTopicsRouter } from './routes/topics.js';
 import { createPostsRouter } from './routes/posts.js';
+import { createReportsRouter } from './routes/reports.js';
 
 
 export interface AppDeps {
@@ -59,6 +60,7 @@ export function createApp(deps: AppDeps = {}) {
   api.use('/sections', requireTenant, loadMember, createSectionsRouter());
   api.use('/topics', requireTenant, loadMember, createTopicsRouter());
   api.use('/posts', requireTenant, loadMember, createPostsRouter());
+  api.use('/reports', requireTenant, loadMember, createReportsRouter());
 
   app.use('/api', api);
 

@@ -8,6 +8,7 @@ import { useTheme } from './useTheme';
 import { ForumLoginPage, ForumRegisterPage } from './pages/ForumAuthPage';
 import { canModerate, useMember } from './auth/MemberProvider';
 import { MembersPage } from './pages/MembersPage';
+import { ReportsPage } from './pages/ReportsPage';
 
 
 /** Root layout of a forum site (demo.localhost): forum header, then forum pages. */
@@ -23,7 +24,12 @@ export function ForumApp({ subdomain }: { subdomain: string }) {
         <nav className="header-actions">
           {member === undefined ? null : member ? (
             <>
-              {canModerate(member) && <Link to="/members">{t('members.nav')}</Link>}
+              {canModerate(member) && (
+                <>
+                  <Link to="/reports">{t('reports.nav')}</Link>
+                  <Link to="/members">{t('members.nav')}</Link>
+                </>
+              )}
               <span className="muted">{member.displayName}</span>
               <button type="button" onClick={logout}>{t('nav.logout')}</button>
             </>
@@ -46,6 +52,7 @@ export function ForumApp({ subdomain }: { subdomain: string }) {
           <Route path="/sections/:id" element={<SectionPage />} />
           <Route path="/topics/:id" element={<TopicPage />} />
           <Route path="/members" element={<MembersPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

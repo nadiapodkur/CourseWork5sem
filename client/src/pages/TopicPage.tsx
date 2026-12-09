@@ -23,6 +23,7 @@ export function TopicPage() {
   const [err, setErr] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [quote, setQuote] = useState<Post | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   async function load() {
     try {
@@ -76,6 +77,15 @@ export function TopicPage() {
       navigate(`/sections/${topic.sectionId}`, { replace: true });
     });
 
+  const reportPost = (post: Post) =>
+    act(async () => {
+      setNotice(null);
+      const reason = window.prompt(t('reports.prompt'))?.trim();
+      if (!reason) return;
+      await api('/api/reports', { method: 'POST', body: { postId: post.id, reason } });
+      setNotice(t('reports.sent'));
+    });
+
   const deletePost = (post: Post) =>
     act(async () => {
       if (!window.confirm(t('posts.confirmDelete'))) return;
@@ -112,6 +122,7 @@ export function TopicPage() {
       )}
 
       <FormError message={err} />
+      {notice && <p className="ok" role="status">{notice}</p>}
 
       <ol className="forum-list">
         {data.posts.map((post, index) => {
@@ -154,6 +165,9 @@ export function TopicPage() {
                       )}
                       {canChange && !isFirst && (
                         <button type="button" onClick={() => void deletePost(post)}>{t('posts.delete')}</button>
+                      )}
+                      {member.id !== post.author.id && (
+                        <button type="button" onClick={() => void reportPost(post)}>{t('reports.report')}</button>
                       )}
                     </div>
                   )}

@@ -580,6 +580,80 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).patch(`/api/members/${member.id}/role`).set(ownerAuth).send({ role: 'member' }).expect(200);
   });
 
+  it('files reports once per member and lets moderators dismiss them or remove the post', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const auth = async (email: string) => ({
+      ...host,
+      Authorization: `Bearer ${
+        (await request(app).post('/api/members/login').set(host).send({ email, password: 'secret123' }).expect(200))
+          .body.token
+      }`,
+    });
+    const memberAuth = await auth('member@example.com');
+    const strangerAuth = await auth('stranger@example.com');
+
+    const section = (await request(app).post('/api/sections').set(ownerAuth).send({ title: 'Скарги' }).expect(201))
+      .body.section;
+    const topic = (
+      await request(app)
+        .post('/api/topics')
+        .set(memberAuth)
+        .send({ sectionId: section.id, title: 'Тема зі скаргами', body: 'Початок' })
+        .expect(201)
+    ).body.topic;
+    const reply = async (body: string) =>
+      (await request(app).post('/api/posts').set(strangerAuth).send({ topicId: topic.id, body }).expect(201)).body
+        .post as { id: string };
+    const spam = await reply('Купуйте!');
+    const rude = await reply('Грубість');
+    const report = (auth: object, postId: string, reason = 'Порушує правила') =>
+      request(app).post('/api/reports').set(auth).send({ postId, reason });
+
+    // One open report per member and post; anyone else may still report it.
+    await report(memberAuth, spam.id).expect(201);
+    expect((await report(memberAuth, spam.id).expect(409)).body.error).toBe('already_reported');
+    await report(ownerAuth, spam.id).expect(201);
+    await report(memberAuth, rude.id, 'Образи').expect(201);
+    await report(memberAuth, rude.id, 'ok').expect(400);
+    await report(host, rude.id).expect(401);
+
+    // The queue: moderators only, oldest first, with the post and its topic.
+    await request(app).get('/api/reports').set(memberAuth).expect(403);
+    const queue = (await request(app).get('/api/reports').set(ownerAuth).expect(200)).body.reports;
+    expect(queue).toHaveLength(3);
+    expect(queue[0]).toMatchObject({
+      reason: 'Порушує правила',
+      status: 'open',
+      reporter: { displayName: 'Member' },
+      post: { id: spam.id, body: 'Купуйте!', author: { displayName: 'Stranger' }, topic: { title: 'Тема зі скаргами' } },
+    });
+    const resolve = (id: string, action: string) =>
+      request(app).post(`/api/reports/${id}/resolve`).set(ownerAuth).send({ action });
+
+    // Dismiss keeps the post; a closed report can't be resolved again.
+    const rudeReport = queue.find((r: { post: { id: string } }) => r.post.id === rude.id);
+    await resolve(rudeReport.id, 'dismiss').expect(204);
+    expect((await resolve(rudeReport.id, 'dismiss').expect(409)).body.error).toBe('report_closed');
+    await request(app).get(`/api/posts?topicId=${topic.id}`).set(host).expect(200);
+
+    // Removing the post closes both of its reports and hides it from the topic.
+    await resolve(queue[0].id, 'delete_post').expect(204);
+    const posts = (await request(app).get(`/api/posts?topicId=${topic.id}`).set(host).expect(200)).body.posts;
+    expect(posts.map((p: { id: string }) => p.id)).not.toContain(spam.id);
+    expect((await request(app).get('/api/reports').set(ownerAuth).expect(200)).body.reports).toHaveLength(0);
+    const resolved = (await request(app).get('/api/reports?status=resolved').set(ownerAuth).expect(200)).body.reports;
+    expect(resolved).toHaveLength(2);
+    expect((await report(memberAuth, spam.id).expect(404)).body.error).toBe('post_not_found');
+
+    // The topic's first post can't be removed through a report.
+    const firstId = posts[0].id;
+    await report(strangerAuth, firstId).expect(201);
+    const firstReport = (await request(app).get('/api/reports').set(ownerAuth).expect(200)).body.reports[0];
+    expect((await resolve(firstReport.id, 'delete_post').expect(409)).body.error).toBe('post_is_topic_start');
+    await resolve(firstReport.id, 'dismiss').expect(204);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);
