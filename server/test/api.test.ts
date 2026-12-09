@@ -700,6 +700,47 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await react(host, 1).expect(401);
   });
 
+  it('finds published posts by words and phrases, best matches first', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const search = (q: string) => request(app).get('/api/search').query({ q }).set(host);
+
+    const section = (await request(app).post('/api/sections').set(ownerAuth).send({ title: 'Пошук' }).expect(201))
+      .body.section;
+    const topic = (
+      await request(app)
+        .post('/api/topics')
+        .set(ownerAuth)
+        .send({ sectionId: section.id, title: 'Як налаштувати тему', body: 'Шукаю зебру: зебра зебра зебра.' })
+        .expect(201)
+    ).body.topic;
+    const reply = async (body: string) =>
+      (await request(app).post('/api/posts').set(ownerAuth).send({ topicId: topic.id, body }).expect(201)).body
+        .post as { id: string };
+    await reply('Одна зебра і жирафа в одному реченні.');
+    const hidden = await reply('Ця зебра буде видалена.');
+    await request(app).delete(`/api/posts/${hidden.id}`).set(ownerAuth).expect(204);
+
+    // Ranking: the post that mentions the word four times comes first; deleted posts never show.
+    const zebra = (await search('зебра').expect(200)).body;
+    expect(zebra).toMatchObject({ page: 1, pageSize: 20, total: 2 });
+    expect(zebra.hits).toHaveLength(2);
+    expect(zebra.hits[0]).toMatchObject({ topic: { id: topic.id, title: 'Як налаштувати тему' } });
+    expect(zebra.hits[0].snippet).toContain('⟦зебра⟧');
+    expect(zebra.hits.map((h: { postId: string }) => h.postId)).not.toContain(hidden.id);
+
+    // Web-search syntax: both words (AND), an exact phrase, and an excluded word.
+    expect((await search('зебра жирафа').expect(200)).body.total).toBe(1);
+    expect((await search('"одному реченні"').expect(200)).body.total).toBe(1);
+    expect((await search('зебра -жирафа').expect(200)).body.total).toBe(1);
+    expect((await search('бегемот').expect(200)).body.total).toBe(0);
+
+    await search('я').expect(400);
+    await request(app).get('/api/search').set(host).expect(400);
+    // The platform host has no forum to search in.
+    await request(app).get('/api/search').query({ q: 'зебра' }).expect(400, { error: 'tenant_required' });
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);
