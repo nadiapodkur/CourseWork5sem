@@ -18,6 +18,12 @@ const CreateTopicBody = z.object({
   body: z.string().trim().min(1).max(20_000),
 });
 
+const UpdateTopicBody = z.object({
+  title: z.string().trim().min(3).max(150),
+  pinned: z.boolean(),
+  locked: z.boolean(),
+}).partial();
+
 export function createTopicsRouter() {
   const router = Router();
 
@@ -37,6 +43,18 @@ export function createTopicsRouter() {
     const body = CreateTopicBody.parse(req.body);
     const topic = await topics.createTopic(req.tenant!.schemaName, req.member!.sub, body);
     res.status(201).json({ topic });
+  });
+
+  router.patch('/:id', requireForumRole('member'), async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const body = UpdateTopicBody.parse(req.body);
+    res.json({ topic: await topics.updateTopic(req.tenant!.schemaName, req.member!, id, body) });
+  });
+
+  router.delete('/:id', requireForumRole('member'), async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    await topics.deleteTopic(req.tenant!.schemaName, req.member!, id);
+    res.status(204).send();
   });
 
   return router;

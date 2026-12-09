@@ -361,6 +361,80 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).get(`/api/topics/${unknown}`).set(host).expect(404);
   });
 
+  it('lets the author rename and delete their topic, and moderators do the rest', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const login = async (email: string) =>
+      (await request(app).post('/api/members/login').set(host).send({ email, password: 'secret123' }).expect(200))
+        .body.token as string;
+    const authorAuth = { ...host, Authorization: `Bearer ${await login('member@example.com')}` };
+    const stranger = await request(app)
+      .post('/api/members/register')
+      .set(host)
+      .send({ email: 'stranger@example.com', password: 'secret123', displayName: 'Stranger' })
+      .expect(201);
+    const strangerAuth = { ...host, Authorization: `Bearer ${stranger.body.token}` };
+
+    const section = (
+      await request(app).post('/api/sections').set(ownerAuth).send({ title: 'Права на теми' }).expect(201)
+    ).body.section;
+    const newTopic = async (title: string) =>
+      (
+        await request(app)
+          .post('/api/topics')
+          .set(authorAuth)
+          .send({ sectionId: section.id, title, body: 'Текст' })
+          .expect(201)
+      ).body.topic as { id: string };
+
+    // Rename: author yes, stranger no, empty body is 400.
+    const topic = await newTopic('Стара назва');
+    const url = `/api/topics/${topic.id}`;
+    const renamed = await request(app).patch(url).set(authorAuth).send({ title: 'Нова назва' }).expect(200);
+    expect(renamed.body.topic).toMatchObject({ title: 'Нова назва', postCount: 1 });
+    expect((await request(app).patch(url).set(strangerAuth).send({ title: 'Чужа' }).expect(403)).body.error).toBe(
+      'forbidden',
+    );
+    await request(app).patch(url).set(authorAuth).send({}).expect(400);
+    await request(app).patch(url).set(host).send({ title: 'Гість' }).expect(401);
+
+    // Pin / lock: moderator-only, even unpinning with `false`.
+    await request(app).patch(url).set(authorAuth).send({ pinned: true }).expect(403);
+    await request(app).patch(url).set(authorAuth).send({ pinned: false }).expect(403);
+    const locked = await request(app).patch(url).set(ownerAuth).send({ pinned: true, locked: true }).expect(200);
+    expect(locked.body.topic).toMatchObject({ pinned: true, locked: true });
+
+    // A locked topic: the author can no longer rename it, a moderator still can.
+    const lockedErr = await request(app).patch(url).set(authorAuth).send({ title: 'Ще раз' }).expect(403);
+    expect(lockedErr.body.error).toBe('topic_locked');
+    await request(app).patch(url).set(ownerAuth).send({ title: 'Перейменував модератор' }).expect(200);
+
+    // Delete: the author only while nobody replied; moderators always.
+    const lonely = await newTopic('Без відповідей');
+    await request(app).delete(`/api/topics/${lonely.id}`).set(strangerAuth).expect(403);
+    await request(app).delete(`/api/topics/${lonely.id}`).set(authorAuth).expect(204);
+    await request(app).get(`/api/topics/${lonely.id}`).set(host).expect(404);
+
+    const busy = await newTopic('З відповіддю');
+    const { rows } = await pool.query<{ schema_name: string }>(
+      "SELECT schema_name FROM public.tenants WHERE subdomain = 'demo'",
+    );
+    const schema = rows[0]!.schema_name;
+    // A reply from the stranger, inserted directly until the posts API exists.
+    await pool.query(
+      `INSERT INTO "${schema}".posts (topic_id, author_id, body)
+       SELECT $1, id, 'Відповідь' FROM "${schema}".members WHERE email = 'stranger@example.com'`,
+      [busy.id],
+    );
+    const hasReplies = await request(app).delete(`/api/topics/${busy.id}`).set(authorAuth).expect(409);
+    expect(hasReplies.body.error).toBe('topic_has_replies');
+    await request(app).delete(`/api/topics/${busy.id}`).set(ownerAuth).expect(204);
+    const left = await pool.query(`SELECT 1 FROM "${schema}".posts WHERE topic_id = $1`, [busy.id]);
+    expect(left.rowCount).toBe(0);
+
+    await request(app).delete('/api/topics/11111111-1111-4111-8111-111111111111').set(ownerAuth).expect(404);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);

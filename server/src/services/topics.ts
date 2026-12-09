@@ -1,6 +1,8 @@
 import type pg from 'pg';
 import { withTenant } from '../db/tenant.js';
 import { HttpError } from '../middleware/error.js';
+import { hasForumRole } from '../auth/roles.js';
+import type { MemberClaims } from '../auth/tokens.js';
 
 /**
  * Forum topics (ТЗ п. 4.1.3): a discussion inside a section.
@@ -24,6 +26,12 @@ export interface CreateTopicInput {
   sectionId: string;
   title: string;
   body: string;
+}
+
+export interface UpdateTopicInput {
+  title?: string | undefined;
+  pinned?: boolean | undefined;
+  locked?: boolean | undefined;
 }
 
 interface TopicRow {
@@ -120,5 +128,86 @@ export async function createTopic(schema: string, authorId: string, input: Creat
 
     const created = await client.query<TopicRow>(`${TOPIC_SELECT} WHERE t.id = $1`, [topicId]);
     return toTopic(created.rows[0]!);
+  });
+}
+
+/**
+ * Edits a topic. The author may rename an open topic; moderators may also pin and lock it.
+ * Ownership lives in the DB, not in the token, so this check belongs here and not in middleware.
+ */
+export async function updateTopic(
+  schema: string,
+  actor: MemberClaims,
+  id: string,
+  input: UpdateTopicInput,
+): Promise<Topic> {
+  return withTenant(schema, async (client) => {
+    const { rows } = await client.query<{ author_id: string; locked: boolean }>(
+      'SELECT author_id, locked FROM topics WHERE id = $1',
+      [id],
+    );
+    const topic = rows[0];
+    if (!topic) throw new HttpError(404, 'topic_not_found');
+
+    const isModerator = hasForumRole(actor.role, 'moderator');
+    const isAuthor = topic.author_id === actor.sub;
+
+    if (!isAuthor && !isModerator) {
+      throw new HttpError(403, 'forbidden');
+    }
+    // `!== undefined`: `{ pinned: false }` is an attempt to unpin, which is also moderator-only.
+    if ((input.pinned !== undefined || input.locked !== undefined) && !isModerator) {
+      throw new HttpError(403, 'forbidden');
+    }
+    if (topic.locked && !isModerator) {
+      throw new HttpError(403, 'topic_locked');
+    }
+
+    // Field names equal column names; values always go through $n placeholders.
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    for (const field of ['title', 'pinned', 'locked'] as const) {
+      const value = input[field];
+      if (value === undefined) continue;
+      values.push(value);
+      sets.push(`${field} = $${values.length}`);
+    }
+    if (sets.length === 0) throw new HttpError(400, 'nothing_to_update');
+
+    values.push(id);
+    await client.query(`UPDATE topics SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
+
+    const updated = await client.query<TopicRow>(`${TOPIC_SELECT} WHERE t.id = $1`, [id]);
+    return toTopic(updated.rows[0]!);
+  });
+}
+
+/**
+ * Deletes a topic with all its posts (ON DELETE CASCADE).
+ * Moderators may delete any topic; the author only while nobody has replied,
+ * so an author can never wipe out other members' posts.
+ */
+export async function deleteTopic(schema: string, actor: MemberClaims, id: string): Promise<void> {
+  return withTenant(schema, async (client) => {
+    const { rows } = await client.query<{ author_id: string; post_count: number }>(
+      `SELECT author_id,
+              (SELECT count(*)::int FROM posts WHERE topic_id = $1) AS post_count
+         FROM topics WHERE id = $1`,
+      [id],
+    );
+    const topic = rows[0];
+    if (!topic) throw new HttpError(404, 'topic_not_found');
+
+    const isModerator = hasForumRole(actor.role, 'moderator');
+    const isAuthor = topic.author_id === actor.sub;
+
+    if (!isAuthor && !isModerator) {
+      throw new HttpError(403, 'forbidden');
+    }
+    if (topic.post_count > 1 && !isModerator) {
+      throw new HttpError(409, 'topic_has_replies');
+    }
+
+    await client.query('DELETE FROM topics WHERE id = $1', [id]);
   });
 }
