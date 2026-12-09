@@ -21,7 +21,7 @@ export function ForumApp({ subdomain }: { subdomain: string }) {
           {member === undefined ? null : member ? (
             <>
               <span className="muted">{member.displayName}</span>
-              <button type="button" onClick={logout} aria-label={t('nav.logout')}></button>
+              <button type="button" onClick={logout}>{t('nav.logout')}</button>
             </>
           ) : (
               <Link to="/login">{t('nav.login')}</Link>

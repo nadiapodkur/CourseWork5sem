@@ -2,9 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Section } from '../api';
 import { useI18n } from '../i18n/I18nProvider';
 import { Field, FormError, useErrorMessage } from '../components/Form';
+import { canManageForum, useMember } from '../auth/MemberProvider';
 
 export function SectionsPage() {
   const { t } = useI18n();
+  const { member } = useMember();
+  const canManage = canManageForum(member);
   const [sections, setSections] = useState<Section[] | null>(null);
   const toMessare = useErrorMessage();
   const [err, setErr] = useState<string | null>(null);
@@ -36,37 +39,41 @@ export function SectionsPage() {
       <FormError message={err} />
 
       {sections == null ? (
-        <p className= "muted" role = "status">{t('status.loading')}</p>
+        <p className="muted" role="status">{t('status.loading')}</p>
       ) : sections.length === 0 ? (
-          <p className="muted" >{t('sections.empty')}</p>
-        ) : (
-            <ul className="forum-list">
-              {sections.map((s) => (
-                <li key={s.id} className="card forum-item">
-                  {editingId === s.id ? (
-                    <EditSectionForm
-                      section={s}
-                      onCancel={() => setEditingId(null)}
-                      onSaved={async () => {
-                        setEditingId(null);
-                        await load();
-                      }}
-                    />
-                  ) : (
-                    <>
-                      <div>
-                        <strong>{s.title}</strong>
-                        {s.description && <div className="muted small">{s.description}</div>}
-                      </div>
+        <p className="muted">{t('sections.empty')}</p>
+      ) : (
+        <ul className="forum-list">
+          {sections.map((s) => (
+            <li key={s.id} className="card forum-item">
+              {editingId === s.id ? (
+                <EditSectionForm
+                  section={s}
+                  onCancel={() => setEditingId(null)}
+                  onSaved={async () => {
+                    setEditingId(null);
+                    await load();
+                  }}
+                />
+              ) : (
+                <>
+                  <div>
+                    <strong>{s.title}</strong>
+                    {s.description && <div className="muted small">{s.description}</div>}
+                  </div>
+                  {canManage && (
+                    <div className="header-actions">
                       <button type="button" onClick={() => setEditingId(s.id)}>{t('sections.edit')}</button>
                       <button type="button" onClick={() => void remove(s)}>{t('sections.delete')}</button>
-                    </>
+                    </div>
                   )}
-                </li>
-              ))}
-          </ul>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      <CreateSectionForm onCreated={load} />
+      {canManage && <CreateSectionForm onCreated={load} />}
     </section>
   );
 }

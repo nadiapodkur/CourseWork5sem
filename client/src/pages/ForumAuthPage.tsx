@@ -24,7 +24,7 @@ export function ForumLoginPage() {
         value={password} onChange={(e) => setPassword(e.target.value)} />
       <FormError message={error} />
       <button className="primary" disabled={busy}>{busy ? t('auth.submitting') : t('auth.loginSubmit')}</button>
-      <p className="muted_small">{t('auth.noAccount')} <Link to="/register">{t('nav.register')}</Link></p>
+      <p className="muted small">{t('auth.noAccount')} <Link to="/register">{t('nav.register')}</Link></p>
     </form>
   );
 }
@@ -53,7 +53,7 @@ export function ForumRegisterPage() {
         value={password} onChange={(e) => setPassword(e.target.value)} />
       <FormError message={error} />
       <button className="primary" disabled={busy}>{busy ? t('auth.submitting') : t('auth.registerSubmit')}</button>
-      <p className="muted_small">{t('auth.haveAccount')} <Link to="/login">{t('nav.login')}</Link></p>
+      <p className="muted small">{t('auth.haveAccount')} <Link to="/login">{t('nav.login')}</Link></p>
     </form>
   );
 }
