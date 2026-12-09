@@ -1,7 +1,9 @@
 import { Link, Route, Routes } from 'react-router-dom';
 import { useI18n } from './i18n/I18nProvider';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { SectionPage } from './pages/SectionPage';
 import { SectionsPage } from './pages/SectionsPage';
+import { TopicPage } from './pages/TopicPage';
 import { useTheme } from './useTheme';
 import { ForumLoginPage, ForumRegisterPage } from './pages/ForumAuthPage';
 import { useMember } from './auth/MemberProvider';
@@ -39,6 +41,8 @@ export function ForumApp({ subdomain }: { subdomain: string }) {
           <Route path="/login" element={<ForumLoginPage />} />
           <Route path="/register" element={<ForumRegisterPage />} />
           <Route path="/" element={<SectionsPage />} />
+          <Route path="/sections/:id" element={<SectionPage />} />
+          <Route path="/topics/:id" element={<TopicPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

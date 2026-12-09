@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { ApiError } from '../api';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
@@ -40,6 +40,22 @@ export function Field({
       ) : hint ? (
         <p id={`${id}-hint`} className="field-hint">{hint}</p>
       ) : null}
+    </div>
+  );
+}
+
+/** Multi-line version of `Field`, for post bodies. */
+export function TextAreaField({
+  label,
+  hint,
+  id,
+  ...area
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; id: string; hint?: ReactNode }) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <textarea id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...area} />
+      {hint && <p id={`${id}-hint`} className="field-hint">{hint}</p>}
     </div>
   );
 }

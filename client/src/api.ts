@@ -13,6 +13,35 @@ export interface Section {
   createdAt: string;
 }
 
+export interface Topic {
+  id: string;
+  sectionId: string;
+  title: string;
+  pinned: boolean;
+  locked: boolean;
+  author: { id: string; displayName: string };
+  postCount: number;
+  createdAt: string;
+}
+
+export interface Post {
+  id: string;
+  topicId: string;
+  author: { id: string; displayName: string };
+  body: string;
+  quoteOf: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One page of a topic's posts (`GET /api/posts?topicId=&page=`). */
+export interface PostPage {
+  posts: Post[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 export interface Member {
   id: string;
   email: string;

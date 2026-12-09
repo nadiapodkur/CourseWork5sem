@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api, type Section } from '../api';
 import { useI18n } from '../i18n/I18nProvider';
 import { Field, FormError, useErrorMessage } from '../components/Form';
@@ -58,7 +59,7 @@ export function SectionsPage() {
               ) : (
                 <>
                   <div>
-                    <strong>{s.title}</strong>
+                    <Link to={`/sections/${s.id}`}><strong>{s.title}</strong></Link>
                     {s.description && <div className="muted small">{s.description}</div>}
                   </div>
                   {canManage && (
