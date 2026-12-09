@@ -377,3 +377,18 @@ button:disabled {
   background: var(--color-bg);
   color: var(--color-text);
 }
+
+.reactions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.reactions button {
+  padding: 0.15rem 0.5rem;
+}
+
+.reactions button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 15%, var(--color-surface));
+}

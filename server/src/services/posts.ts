@@ -21,6 +21,10 @@ export interface Post {
   quoteOf: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Sum of all reactions: +1 per 👍, −1 per 👎. */
+  score: number;
+  /** The viewer's own reaction, or null (also for guests). */
+  myReaction: 1 | -1 | null;
 }
 
 /** One page of a topic's posts plus what the client needs to draw page links. */
@@ -46,13 +50,24 @@ interface PostRow {
   quote_of: string | null;
   created_at: Date;
   updated_at: Date;
+  score: number;
+  my_reaction: 1 | -1 | null;
 }
 
-const POST_SELECT = `
+/**
+ * Post columns, the author's name, the reaction score and the viewer's own reaction.
+ * `viewer` is the number of the query parameter holding the viewer's id (NULL for guests),
+ * because each query places it at a different position.
+ */
+function postSelect(viewer: number): string {
+  return `
   SELECT p.id, p.topic_id, p.author_id, m.display_name AS author_name,
-         p.body, p.quote_of, p.created_at, p.updated_at
+         p.body, p.quote_of, p.created_at, p.updated_at,
+         (SELECT coalesce(sum(r.value), 0)::int FROM reactions r WHERE r.post_id = p.id) AS score,
+         (SELECT r.value FROM reactions r WHERE r.post_id = p.id AND r.member_id = $${viewer}::uuid) AS my_reaction
     FROM posts p
     JOIN members m ON m.id = p.author_id`;
+}
 
 function toPost(r: PostRow): Post {
   return {
@@ -63,11 +78,13 @@ function toPost(r: PostRow): Post {
     quoteOf: r.quote_of,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
+    score: r.score,
+    myReaction: r.my_reaction,
   };
 }
 
-async function selectPost(client: pg.PoolClient, id: string): Promise<Post> {
-  const { rows } = await client.query<PostRow>(`${POST_SELECT} WHERE p.id = $1`, [id]);
+async function selectPost(client: pg.PoolClient, id: string, viewerId: string | null): Promise<Post> {
+  const { rows } = await client.query<PostRow>(`${postSelect(2)} WHERE p.id = $1`, [id, viewerId]);
   return toPost(rows[0]!);
 }
 
@@ -76,7 +93,12 @@ async function selectPost(client: pg.PoolClient, id: string): Promise<Post> {
  * Offset pagination: page 3 skips (3 - 1) * 20 = 40 rows. `total` lets the
  * client compute the number of pages: ceil(total / pageSize).
  */
-export async function listPosts(schema: string, topicId: string, page: number): Promise<PostPage> {
+export async function listPosts(
+  schema: string,
+  topicId: string,
+  page: number,
+  viewerId: string | null,
+): Promise<PostPage> {
   return withTenant(schema, async (client) => {
     const topic = await client.query('SELECT 1 FROM topics WHERE id = $1', [topicId]);
     if (!topic.rowCount) throw new HttpError(404, 'topic_not_found');
@@ -88,11 +110,11 @@ export async function listPosts(schema: string, topicId: string, page: number): 
     const total = countRows[0]!.total;
 
     const { rows } = await client.query<PostRow>(
-      `${POST_SELECT}
+      `${postSelect(4)}
         WHERE p.topic_id = $1 AND p.status = 'published'
         ORDER BY p.created_at, p.id
         LIMIT $2 OFFSET $3`,
-      [topicId, POSTS_PAGE_SIZE, (page - 1) * POSTS_PAGE_SIZE],
+      [topicId, POSTS_PAGE_SIZE, (page - 1) * POSTS_PAGE_SIZE, viewerId],
     );
     return { posts: rows.map(toPost), page, pageSize: POSTS_PAGE_SIZE, total };
   });
@@ -124,7 +146,7 @@ export async function createPost(schema: string, actor: MemberClaims, input: Cre
        RETURNING id`,
       [input.topicId, actor.sub, input.body, input.quoteOf ?? null],
     );
-    return selectPost(client, inserted.rows[0]!.id);
+    return selectPost(client, inserted.rows[0]!.id, actor.sub);
   });
 }
 
@@ -155,7 +177,7 @@ export async function updatePost(schema: string, actor: MemberClaims, id: string
   return withTenant(schema, async (client) => {
     assertCanChange(actor, await loadForChange(client, id));
     await client.query('UPDATE posts SET body = $1, updated_at = now() WHERE id = $2', [body, id]);
-    return selectPost(client, id);
+    return selectPost(client, id, actor.sub);
   });
 }
 
@@ -169,5 +191,39 @@ export async function deletePost(schema: string, actor: MemberClaims, id: string
     assertCanChange(actor, post);
     if (post.is_first) throw new HttpError(409, 'post_is_topic_start');
     await client.query(`UPDATE posts SET status = 'deleted', updated_at = now() WHERE id = $1`, [id]);
+  });
+}
+
+/**
+ * Sets the viewer's reaction to a post (👍 = 1, 👎 = −1) or removes it (`null`).
+ * The (post_id, member_id) primary key keeps one reaction per member; `ON CONFLICT`
+ * turns a second click into an update instead of a duplicate.
+ */
+export async function setReaction(
+  schema: string,
+  actor: MemberClaims,
+  postId: string,
+  value: 1 | -1 | null,
+): Promise<{ score: number; myReaction: 1 | -1 | null }> {
+  return withTenant(schema, async (client) => {
+    const { rows } = await client.query<{ author_id: string }>(
+      `SELECT author_id FROM posts WHERE id = $1 AND status = 'published'`,
+      [postId],
+    );
+    const post = rows[0];
+    if (!post) throw new HttpError(404, 'post_not_found');
+    if (post.author_id === actor.sub) throw new HttpError(403, 'own_post');
+
+    if (value === null) {
+      await client.query('DELETE FROM reactions WHERE post_id = $1 AND member_id = $2', [postId, actor.sub]);
+    } else {
+      await client.query(
+        `INSERT INTO reactions (post_id, member_id, value) VALUES ($1, $2, $3)
+         ON CONFLICT (post_id, member_id) DO UPDATE SET value = EXCLUDED.value`,
+        [postId, actor.sub, value],
+      );
+    }
+    const fresh = await selectPost(client, postId, actor.sub);
+    return { score: fresh.score, myReaction: fresh.myReaction };
   });
 }

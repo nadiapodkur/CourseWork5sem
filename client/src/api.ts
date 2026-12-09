@@ -32,6 +32,8 @@ export interface Post {
   quoteOf: string | null;
   createdAt: string;
   updatedAt: string;
+  score: number;
+  myReaction: 1 | -1 | null;
 }
 
 /** One page of a topic's posts (`GET /api/posts?topicId=&page=`). */

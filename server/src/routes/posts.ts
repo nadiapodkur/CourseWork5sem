@@ -24,13 +24,15 @@ const CreatePostBody = z.object({
 
 const UpdatePostBody = z.object({ body: Body });
 
+const ReactionBody = z.object({ value: z.union([z.literal(1), z.literal(-1)]) });
+
 export function createPostsRouter() {
   const router = Router();
 
   // GET /api/posts?topicId=...&page=2 — public
   router.get('/', async (req, res) => {
     const { topicId, page } = ListQuery.parse(req.query);
-    res.json(await posts.listPosts(req.tenant!.schemaName, topicId, page));
+    res.json(await posts.listPosts(req.tenant!.schemaName, topicId, page, req.member?.sub ?? null));
   });
 
   router.post('/', requireForumRole('member'), async (req, res) => {
@@ -48,6 +50,18 @@ export function createPostsRouter() {
     const id = z.string().uuid().parse(req.params.id);
     await posts.deletePost(req.tenant!.schemaName, req.member!, id);
     res.status(204).end();
+  });
+
+  // PUT sets (or changes) the viewer's reaction, DELETE removes it.
+  router.put('/:id/reaction', requireForumRole('member'), async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const { value } = ReactionBody.parse(req.body);
+    res.json(await posts.setReaction(req.tenant!.schemaName, req.member!, id, value));
+  });
+
+  router.delete('/:id/reaction', requireForumRole('member'), async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    res.json(await posts.setReaction(req.tenant!.schemaName, req.member!, id, null));
   });
 
   return router;

@@ -86,6 +86,17 @@ export function TopicPage() {
       setNotice(t('reports.sent'));
     });
 
+  /** Clicking your current reaction again removes it; the other one replaces it. */
+  const react = (post: Post, value: 1 | -1) =>
+    act(async () => {
+      const remove = post.myReaction === value;
+      const r = await api<{ score: number; myReaction: 1 | -1 | null }>(`/api/posts/${post.id}/reaction`, {
+        method: remove ? 'DELETE' : 'PUT',
+        body: remove ? undefined : { value },
+      });
+      setData((d) => d && { ...d, posts: d.posts.map((p) => (p.id === post.id ? { ...p, ...r } : p)) });
+    });
+
   const deletePost = (post: Post) =>
     act(async () => {
       if (!window.confirm(t('posts.confirmDelete'))) return;
@@ -155,6 +166,11 @@ export function TopicPage() {
               ) : (
                 <>
                   <p className="post-body">{post.body}</p>
+                  <ReactionBar
+                    post={post}
+                    canReact={!!member && member.id !== post.author.id}
+                    onReact={(value) => void react(post, value)}
+                  />
                   {member && (
                     <div className="header-actions">
                       {open && (
@@ -209,6 +225,24 @@ export function TopicPage() {
         <p className="muted">{t('posts.lockedNotice')}</p>
       )}
     </section>
+  );
+}
+
+/** 👍 score 👎. Guests and the post's author see the score, but the buttons are disabled. */
+function ReactionBar({ post, canReact, onReact }: {
+  post: Post;
+  canReact: boolean;
+  onReact: (value: 1 | -1) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="reactions">
+      <button type="button" disabled={!canReact} aria-pressed={post.myReaction === 1}
+        aria-label={t('posts.like')} onClick={() => onReact(1)}>👍</button>
+      <span className="small" aria-label={t('posts.score')}>{post.score}</span>
+      <button type="button" disabled={!canReact} aria-pressed={post.myReaction === -1}
+        aria-label={t('posts.dislike')} onClick={() => onReact(-1)}>👎</button>
+    </div>
   );
 }
 

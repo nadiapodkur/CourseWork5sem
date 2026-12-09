@@ -98,6 +98,10 @@ export const uk = {
   'error.already_reported': 'Ви вже поскаржилися на це повідомлення.',
   'error.report_not_found': 'Скаргу не знайдено.',
   'error.report_closed': 'Цю скаргу вже розглянуто.',
+  'posts.like': 'Подобається',
+  'posts.dislike': 'Не подобається',
+  'posts.score': 'Рейтинг',
+  'error.own_post': 'Не можна оцінювати власне повідомлення.',
 
 
   'nav.login': 'Увійти',
@@ -267,6 +271,10 @@ export const en: Record<MessageKey, string> = {
   'error.already_reported': 'You have already reported this post.',
   'error.report_not_found': 'Report not found.',
   'error.report_closed': 'This report has already been handled.',
+  'posts.like': 'Like',
+  'posts.dislike': 'Dislike',
+  'posts.score': 'Score',
+  'error.own_post': 'You cannot rate your own post.',
 
   'nav.login': 'Sign in',
   'nav.register': 'Sign up',

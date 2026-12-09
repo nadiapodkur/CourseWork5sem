@@ -654,6 +654,52 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await resolve(firstReport.id, 'dismiss').expect(204);
   });
 
+  it('keeps one reaction per member and post and shows each viewer their own', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const auth = async (email: string) => ({
+      ...host,
+      Authorization: `Bearer ${
+        (await request(app).post('/api/members/login').set(host).send({ email, password: 'secret123' }).expect(200))
+          .body.token
+      }`,
+    });
+    const memberAuth = await auth('member@example.com');
+    const strangerAuth = await auth('stranger@example.com');
+
+    const section = (await request(app).post('/api/sections').set(ownerAuth).send({ title: 'Реакції' }).expect(201))
+      .body.section;
+    const topic = (
+      await request(app)
+        .post('/api/topics')
+        .set(memberAuth)
+        .send({ sectionId: section.id, title: 'Оцініть', body: 'Що скажете?' })
+        .expect(201)
+    ).body.topic;
+    const posts = async (as: object) =>
+      (await request(app).get(`/api/posts?topicId=${topic.id}`).set(as).expect(200)).body.posts;
+    const postId = (await posts(host))[0].id;
+    const react = (as: object, value?: number) =>
+      value === undefined
+        ? request(app).delete(`/api/posts/${postId}/reaction`).set(as)
+        : request(app).put(`/api/posts/${postId}/reaction`).set(as).send({ value });
+
+    expect((await posts(host))[0]).toMatchObject({ score: 0, myReaction: null });
+    expect((await react(strangerAuth, 1).expect(200)).body).toEqual({ score: 1, myReaction: 1 });
+    expect((await react(ownerAuth, 1).expect(200)).body).toEqual({ score: 2, myReaction: 1 });
+    // A second click with another value changes the reaction instead of adding one.
+    expect((await react(strangerAuth, -1).expect(200)).body).toEqual({ score: 0, myReaction: -1 });
+
+    expect((await posts(strangerAuth))[0]).toMatchObject({ score: 0, myReaction: -1 });
+    expect((await posts(ownerAuth))[0]).toMatchObject({ score: 0, myReaction: 1 });
+    expect((await posts(host))[0]).toMatchObject({ score: 0, myReaction: null });
+
+    expect((await react(strangerAuth).expect(200)).body).toEqual({ score: 1, myReaction: null });
+    expect((await react(memberAuth, 1).expect(403)).body.error).toBe('own_post');
+    await react(strangerAuth, 2).expect(400);
+    await react(host, 1).expect(401);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);
