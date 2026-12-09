@@ -13,6 +13,7 @@ import { createAdminRouter, createForumsRouter } from './routes/forums.js';
 import { healthRouter } from './routes/health.js';
 import { createSectionsRouter } from './routes/sections.js';
 import { createMemberRouter } from './routes/members.js';
+import { createTopicsRouter } from './routes/topics.js';
 
 
 export interface AppDeps {
@@ -55,6 +56,7 @@ export function createApp(deps: AppDeps = {}) {
 
   // Forum-level API (forum subdomain or custom domain only)
   api.use('/sections', requireTenant, loadMember, createSectionsRouter());
+  api.use('/topics', requireTenant, loadMember, createTopicsRouter());
 
   app.use('/api', api);
 

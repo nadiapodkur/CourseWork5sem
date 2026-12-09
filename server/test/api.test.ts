@@ -289,6 +289,78 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).get(`/api/sections/${empty.id}`).set(host).expect(404);
   });
 
+  it('lets members start topics with a first post and lists them pinned first', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const member = await request(app)
+      .post('/api/members/login')
+      .set(host)
+      .send({ email: 'member@example.com', password: 'secret123' })
+      .expect(200);
+    const memberAuth = { ...host, Authorization: `Bearer ${member.body.token}` };
+
+    const section = (
+      await request(app).post('/api/sections').set(ownerAuth).send({ title: 'Обговорення' }).expect(201)
+    ).body.section;
+
+    const first = await request(app)
+      .post('/api/topics')
+      .set(memberAuth)
+      .send({ sectionId: section.id, title: '  Перша тема  ', body: 'Привіт усім!' })
+      .expect(201);
+    expect(first.body.topic).toMatchObject({
+      sectionId: section.id,
+      title: 'Перша тема',
+      pinned: false,
+      locked: false,
+      author: { displayName: 'Member' },
+      postCount: 1,
+    });
+
+    const second = (
+      await request(app)
+        .post('/api/topics')
+        .set(ownerAuth)
+        .send({ sectionId: section.id, title: 'Правила форуму', body: 'Будьте ввічливі.' })
+        .expect(201)
+    ).body.topic;
+
+    // Pin the rules directly in the DB until the pin endpoint exists.
+    const { rows } = await pool.query<{ schema_name: string }>(
+      "SELECT schema_name FROM public.tenants WHERE subdomain = 'demo'",
+    );
+    await pool.query(`UPDATE "${rows[0]!.schema_name}".topics SET pinned = true WHERE id = $1`, [second.id]);
+
+    const list = await request(app).get(`/api/topics?sectionId=${section.id}`).set(host).expect(200);
+    expect(list.body.topics.map((t: { title: string }) => t.title)).toEqual(['Правила форуму', 'Перша тема']);
+
+    const one = await request(app).get(`/api/topics/${first.body.topic.id}`).set(host).expect(200);
+    expect(one.body.topic.title).toBe('Перша тема');
+
+    await request(app)
+      .post('/api/topics')
+      .set(host)
+      .send({ sectionId: section.id, title: 'Від гостя', body: 'Текст' })
+      .expect(401);
+    await request(app)
+      .post('/api/topics')
+      .set(memberAuth)
+      .send({ sectionId: section.id, title: 'ab', body: '' })
+      .expect(400);
+
+    const unknown = '11111111-1111-4111-8111-111111111111';
+    const noSection = await request(app)
+      .post('/api/topics')
+      .set(memberAuth)
+      .send({ sectionId: unknown, title: 'Нікуди', body: 'Текст' })
+      .expect(404);
+    expect(noSection.body.error).toBe('section_not_found');
+    await request(app).get(`/api/topics?sectionId=${unknown}`).set(host).expect(404);
+    await request(app).get('/api/topics?sectionId=abc').set(host).expect(400);
+    await request(app).get('/api/topics').set(host).expect(400);
+    await request(app).get(`/api/topics/${unknown}`).set(host).expect(404);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);
