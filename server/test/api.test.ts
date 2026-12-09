@@ -435,6 +435,78 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).delete('/api/topics/11111111-1111-4111-8111-111111111111').set(ownerAuth).expect(404);
   });
 
+  it('pages posts, respects locked topics and soft-deletes replies', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const login = async (email: string) =>
+      (await request(app).post('/api/members/login').set(host).send({ email, password: 'secret123' }).expect(200))
+        .body.token as string;
+    const memberAuth = { ...host, Authorization: `Bearer ${await login('member@example.com')}` };
+    const strangerAuth = { ...host, Authorization: `Bearer ${await login('stranger@example.com')}` };
+
+    const section = (
+      await request(app).post('/api/sections').set(ownerAuth).send({ title: 'Пости' }).expect(201)
+    ).body.section;
+    const topic = (
+      await request(app)
+        .post('/api/topics')
+        .set(memberAuth)
+        .send({ sectionId: section.id, title: 'Довга тема', body: 'Перший пост' })
+        .expect(201)
+    ).body.topic;
+    const reply = (body: string, auth = memberAuth, extra: object = {}) =>
+      request(app).post('/api/posts').set(auth).send({ topicId: topic.id, body, ...extra });
+
+    // 21 replies + the first post = 22 posts -> page 1 has 20, page 2 has 2.
+    const firstReply = (await reply('Відповідь 1').expect(201)).body.post;
+    expect(firstReply).toMatchObject({ topicId: topic.id, body: 'Відповідь 1', author: { displayName: 'Member' } });
+    for (let i = 2; i <= 21; i++) await reply(`Відповідь ${i}`).expect(201);
+
+    const page1 = await request(app).get(`/api/posts?topicId=${topic.id}`).set(host).expect(200);
+    expect(page1.body).toMatchObject({ page: 1, pageSize: 20, total: 22 });
+    expect(page1.body.posts).toHaveLength(20);
+    expect(page1.body.posts[0].body).toBe('Перший пост');
+    const page2 = await request(app).get(`/api/posts?topicId=${topic.id}&page=2`).set(host).expect(200);
+    expect(page2.body.posts.map((p: { body: string }) => p.body)).toEqual(['Відповідь 20', 'Відповідь 21']);
+    await request(app).get(`/api/posts?topicId=${topic.id}&page=0`).set(host).expect(400);
+    await request(app).get('/api/posts?topicId=11111111-1111-4111-8111-111111111111').set(host).expect(404);
+
+    // Quotes must point at a post of the same topic.
+    const quoted = await reply('Цитую', memberAuth, { quoteOf: firstReply.id }).expect(201);
+    expect(quoted.body.post.quoteOf).toBe(firstReply.id);
+    const badQuote = await reply('Нема', memberAuth, { quoteOf: '11111111-1111-4111-8111-111111111111' }).expect(400);
+    expect(badQuote.body.error).toBe('quote_not_found');
+    await request(app).post('/api/posts').set(host).send({ topicId: topic.id, body: 'Гість' }).expect(401);
+
+    // Edit: the author yes, a stranger no.
+    const edited = await request(app)
+      .patch(`/api/posts/${firstReply.id}`)
+      .set(memberAuth)
+      .send({ body: 'Виправлено' })
+      .expect(200);
+    expect(edited.body.post.body).toBe('Виправлено');
+    expect(edited.body.post.updatedAt > firstReply.updatedAt).toBe(true);
+    await request(app).patch(`/api/posts/${firstReply.id}`).set(strangerAuth).send({ body: 'Чуже' }).expect(403);
+
+    // Delete: soft, never the first post, gone from the list and the counters.
+    const first = page1.body.posts[0];
+    const startErr = await request(app).delete(`/api/posts/${first.id}`).set(memberAuth).expect(409);
+    expect(startErr.body.error).toBe('post_is_topic_start');
+    await request(app).delete(`/api/posts/${firstReply.id}`).set(strangerAuth).expect(403);
+    await request(app).delete(`/api/posts/${firstReply.id}`).set(memberAuth).expect(204);
+    await request(app).delete(`/api/posts/${firstReply.id}`).set(memberAuth).expect(404);
+    const afterDelete = await request(app).get(`/api/posts?topicId=${topic.id}`).set(host).expect(200);
+    expect(afterDelete.body.total).toBe(22); // 23 posts minus the deleted one
+    const topicAfter = await request(app).get(`/api/topics/${topic.id}`).set(host).expect(200);
+    expect(topicAfter.body.topic.postCount).toBe(22);
+
+    // Locked topic: members can neither reply nor edit, moderators can.
+    await request(app).patch(`/api/topics/${topic.id}`).set(ownerAuth).send({ locked: true }).expect(200);
+    expect((await reply('Запізно').expect(403)).body.error).toBe('topic_locked');
+    await request(app).patch(`/api/posts/${quoted.body.post.id}`).set(memberAuth).send({ body: 'Ні' }).expect(403);
+    await reply('Модератор може', ownerAuth).expect(201);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);
