@@ -17,6 +17,7 @@ import { createTopicsRouter } from './routes/topics.js';
 import { createPostsRouter } from './routes/posts.js';
 import { createReportsRouter } from './routes/reports.js';
 import { createSearchRouter } from './routes/search.js';
+import { createAuditRouter } from './routes/audit.js';
 
 
 export interface AppDeps {
@@ -63,6 +64,7 @@ export function createApp(deps: AppDeps = {}) {
   api.use('/posts', requireTenant, loadMember, createPostsRouter());
   api.use('/reports', requireTenant, loadMember, createReportsRouter());
   api.use('/search', requireTenant, createSearchRouter());
+  api.use('/audit', requireTenant, loadMember, createAuditRouter());
 
   app.use('/api', api);
 

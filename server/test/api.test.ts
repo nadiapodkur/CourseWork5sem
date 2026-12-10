@@ -741,6 +741,36 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).get('/api/search').query({ q: 'зебра' }).expect(400, { error: 'tenant_required' });
   });
 
+  it('shows the audit log to admins only, newest first, with names', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const member = await request(app)
+      .post('/api/members/login')
+      .set(host)
+      .send({ email: 'member@example.com', password: 'secret123' })
+      .expect(200);
+
+    await request(app).get('/api/audit').set(host).expect(401);
+    await request(app).get('/api/audit').set({ ...host, Authorization: `Bearer ${member.body.token}` }).expect(403);
+
+    const log = (await request(app).get('/api/audit').set(ownerAuth).expect(200)).body;
+    expect(log).toMatchObject({ page: 1, pageSize: 50 });
+    const actions = log.entries.map((e: { action: string }) => e.action);
+    expect(log.total).toBe(actions.length);
+    // Earlier tests: role up, ban, unban, role down; then three report decisions.
+    expect([...actions].reverse()).toEqual([
+      'member.role', 'member.ban', 'member.unban', 'member.role',
+      'report.dismiss', 'post.delete', 'report.dismiss',
+    ]);
+    const ban = log.entries.find((e: { action: string }) => e.action === 'member.ban');
+    expect(ban).toMatchObject({
+      actor: { displayName: 'Member' },
+      target: { type: 'member', displayName: 'Stranger' },
+      details: { days: 7, reason: 'спам' },
+    });
+    await request(app).get('/api/audit?page=0').set(ownerAuth).expect(400);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);

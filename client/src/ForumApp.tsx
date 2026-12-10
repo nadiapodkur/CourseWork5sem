@@ -6,9 +6,11 @@ import { SectionsPage } from './pages/SectionsPage';
 import { TopicPage } from './pages/TopicPage';
 import { useTheme } from './useTheme';
 import { ForumLoginPage, ForumRegisterPage } from './pages/ForumAuthPage';
-import { canModerate, useMember } from './auth/MemberProvider';
+import { canManageForum, canModerate, useMember } from './auth/MemberProvider';
+import { AuditPage } from './pages/AuditPage';
 import { MembersPage } from './pages/MembersPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { SearchPage } from './pages/SearchPage';
 
 
 /** Root layout of a forum site (demo.localhost): forum header, then forum pages. */
@@ -22,6 +24,7 @@ export function ForumApp({ subdomain }: { subdomain: string }) {
       <header className="header">
         <Link to="/" className="brand">{subdomain}</Link>
         <nav className="header-actions">
+          <Link to="/search">{t('search.nav')}</Link>
           {member === undefined ? null : member ? (
             <>
               {canModerate(member) && (
@@ -30,6 +33,7 @@ export function ForumApp({ subdomain }: { subdomain: string }) {
                   <Link to="/members">{t('members.nav')}</Link>
                 </>
               )}
+              {canManageForum(member) && <Link to="/audit">{t('audit.nav')}</Link>}
               <span className="muted">{member.displayName}</span>
               <button type="button" onClick={logout}>{t('nav.logout')}</button>
             </>
@@ -53,6 +57,8 @@ export function ForumApp({ subdomain }: { subdomain: string }) {
           <Route path="/topics/:id" element={<TopicPage />} />
           <Route path="/members" element={<MembersPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/search" element={<SearchPage />} />
+          <Route path="/audit" element={<AuditPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

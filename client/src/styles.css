@@ -392,3 +392,47 @@ button:disabled {
   border-color: var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 15%, var(--color-surface));
 }
+
+.search-form {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.search-form .field {
+  flex: 1 1 16rem;
+}
+
+.search-form button {
+  margin-top: 1.9rem;
+}
+
+mark {
+  background: color-mix(in srgb, var(--color-primary) 25%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 0.1em;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.audit-table th,
+.audit-table td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.audit-table th {
+  color: var(--color-muted);
+  font-weight: 600;
+}

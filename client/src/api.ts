@@ -58,6 +58,38 @@ export interface Report {
   };
 }
 
+export interface SearchHit {
+  postId: string;
+  topic: { id: string; title: string };
+  author: { id: string; displayName: string };
+  /** Plain text with matched words wrapped in ⟦ ⟧. */
+  snippet: string;
+  createdAt: string;
+}
+
+export interface SearchPage {
+  hits: SearchHit[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface AuditEntry {
+  id: string;
+  action: string;
+  actor: { id: string; displayName: string } | null;
+  target: { type: string; id: string | null; displayName: string | null };
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
 /** Forum roles, lowest first — the same order as on the server (`auth/roles.ts`). */
 export const FORUM_ROLES = ['member', 'moderator', 'admin', 'owner'] as const;
 export type ForumRole = (typeof FORUM_ROLES)[number];
