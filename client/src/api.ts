@@ -68,7 +68,23 @@ export interface SearchHit {
   createdAt: string;
 }
 
+/** Titles carry ⟦ ⟧ around matched words, like post snippets. */
+export interface SectionHit {
+  id: string;
+  title: string;
+  description: string | null;
+}
+
+export interface TopicHit {
+  id: string;
+  title: string;
+  section: { id: string; title: string };
+  postCount: number;
+}
+
 export interface SearchPage {
+  sections: SectionHit[];
+  topics: TopicHit[];
   hits: SearchHit[];
   page: number;
   pageSize: number;

@@ -14,7 +14,7 @@ export function createSearchRouter() {
 
   router.get('/', async (req, res) => {
     const { q, page } = SearchQuery.parse(req.query);
-    res.json(await search.searchPosts(req.tenant!.schemaName, q, page));
+    res.json(await search.searchForum(req.tenant!.schemaName, q, page));
   });
 
   return router;

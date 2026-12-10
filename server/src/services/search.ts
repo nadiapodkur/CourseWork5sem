@@ -1,12 +1,14 @@
 import { withTenant } from '../db/tenant.js';
 
 /**
- * Full-text search over posts (ТЗ п. 4.1.5).
- * `posts.search_tsv` is a generated tsvector column with a GIN index (migration 001),
- * so PostgreSQL finds matching posts without reading every row.
+ * Full-text search over sections, topic titles and posts (ТЗ п. 4.1.5).
+ * Each of the three tables has a generated `search_tsv` column with a GIN index
+ * (migrations 001 and 003), so PostgreSQL finds matches without reading every row.
  */
 
 export const SEARCH_PAGE_SIZE = 20;
+/** Sections and topics are short lists shown above the posts, on the first page only. */
+export const SEARCH_TITLES_LIMIT = 10;
 
 /** Matched words in `snippet` are wrapped in these markers; the client turns them into <mark>. */
 export const MATCH_START = '⟦';
@@ -21,7 +23,26 @@ export interface SearchHit {
   createdAt: string;
 }
 
+/** A section whose title or description matches. */
+export interface SectionHit {
+  id: string;
+  /** Title with matched words wrapped in the markers. */
+  title: string;
+  description: string | null;
+}
+
+/** A topic whose title matches. */
+export interface TopicHit {
+  id: string;
+  /** Title with matched words wrapped in the markers. */
+  title: string;
+  section: { id: string; title: string };
+  postCount: number;
+}
+
 export interface SearchPage {
+  sections: SectionHit[];
+  topics: TopicHit[];
   hits: SearchHit[];
   page: number;
   pageSize: number;
@@ -57,12 +78,50 @@ const MATCH_CONDITIONS = `
   AND s.visibility = 'public'
   AND p.search_tsv @@ websearch_to_tsquery('simple', $1)`;
 
+const HEADLINE_OPTIONS = `'StartSel=${MATCH_START}, StopSel=${MATCH_END}, HighlightAll=true'`;
+
 /**
- * Published posts in public sections that match `query`, best matches first.
+ * Searches the forum: matching sections and topics (first page only) and a page of
+ * published posts in public sections, each list best match first.
  * `query` uses web-search syntax: words, "an exact phrase", or, -excluded.
  */
-export async function searchPosts(schema: string, query: string, page: number): Promise<SearchPage> {
+export async function searchForum(schema: string, query: string, page: number): Promise<SearchPage> {
   return withTenant(schema, async (client) => {
+    let sections: SectionHit[] = [];
+    let topics: TopicHit[] = [];
+    if (page === 1) {
+      const sectionRows = await client.query<{ id: string; title: string; description: string | null }>(
+        `SELECT s.id, ts_headline('simple', s.title, websearch_to_tsquery('simple', $1), ${HEADLINE_OPTIONS}) AS title,
+                s.description
+           FROM sections s
+          WHERE s.visibility = 'public' AND s.search_tsv @@ websearch_to_tsquery('simple', $1)
+          ORDER BY ts_rank(s.search_tsv, websearch_to_tsquery('simple', $1)) DESC, s.position
+          LIMIT $2`,
+        [query, SEARCH_TITLES_LIMIT],
+      );
+      sections = sectionRows.rows;
+
+      const topicRows = await client.query<{
+        id: string; title: string; section_id: string; section_title: string; post_count: number;
+      }>(
+        `SELECT t.id, ts_headline('simple', t.title, websearch_to_tsquery('simple', $1), ${HEADLINE_OPTIONS}) AS title,
+                s.id AS section_id, s.title AS section_title,
+                (SELECT count(*)::int FROM posts p WHERE p.topic_id = t.id AND p.status = 'published') AS post_count
+           FROM topics t
+           JOIN sections s ON s.id = t.section_id
+          WHERE s.visibility = 'public' AND t.search_tsv @@ websearch_to_tsquery('simple', $1)
+          ORDER BY ts_rank(t.search_tsv, websearch_to_tsquery('simple', $1)) DESC, t.created_at DESC
+          LIMIT $2`,
+        [query, SEARCH_TITLES_LIMIT],
+      );
+      topics = topicRows.rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        section: { id: r.section_id, title: r.section_title },
+        postCount: r.post_count,
+      }));
+    }
+
     // All matches, for the page links. Same three conditions as the page query below.
     const { rows: countRows } = await client.query<{ total: number }>(
       `SELECT count(*)::int AS total
@@ -90,6 +149,6 @@ export async function searchPosts(schema: string, query: string, page: number): 
       [query, SEARCH_PAGE_SIZE, (page - 1) * SEARCH_PAGE_SIZE],
     );
 
-    return { hits: rows.map(toHit), page, pageSize: SEARCH_PAGE_SIZE, total };
+    return { sections, topics, hits: rows.map(toHit), page, pageSize: SEARCH_PAGE_SIZE, total };
   });
 }

@@ -49,9 +49,48 @@ export function SearchPage() {
       {q && !err && !result && <p className="muted" role="status">{t('status.loading')}</p>}
       {result && (
         <>
-          <p className="muted" role="status">
-            {result.total === 0 ? t('search.empty') : t('search.found').replace('{count}', String(result.total))}
-          </p>
+          {result.total === 0 && result.sections.length === 0 && result.topics.length === 0 && (
+            <p className="muted" role="status">{t('search.empty')}</p>
+          )}
+
+          {result.sections.length > 0 && (
+            <>
+              <h2>{t('search.sections')}</h2>
+              <ul className="forum-list">
+                {result.sections.map((s) => (
+                  <li key={s.id} className="card forum-item">
+                    <div>
+                      <Link to={`/sections/${s.id}`}><strong>{highlight(s.title)}</strong></Link>
+                      {s.description && <div className="muted small">{s.description}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {result.topics.length > 0 && (
+            <>
+              <h2>{t('search.topics')}</h2>
+              <ul className="forum-list">
+                {result.topics.map((topic) => (
+                  <li key={topic.id} className="card forum-item">
+                    <div>
+                      <Link to={`/topics/${topic.id}`}><strong>{highlight(topic.title)}</strong></Link>
+                      <div className="muted small">{topic.section.title}</div>
+                    </div>
+                    <span className="muted small">
+                      {t('topics.posts').replace('{count}', String(topic.postCount))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {result.total > 0 && (
+            <h2>{t('search.found').replace('{count}', String(result.total))}</h2>
+          )}
           <ul className="forum-list">
             {result.hits.map((hit) => (
               <li key={hit.postId} className="card post">

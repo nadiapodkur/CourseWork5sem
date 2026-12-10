@@ -735,6 +735,19 @@ describe.skipIf(!enabled)('API (integration)', () => {
     expect((await search('зебра -жирафа').expect(200)).body.total).toBe(1);
     expect((await search('бегемот').expect(200)).body.total).toBe(0);
 
+    // Topic titles and sections are searched too, with the matched word marked.
+    const byTitle = (await search('налаштувати').expect(200)).body;
+    expect(byTitle.total).toBe(0);
+    expect(byTitle.topics).toEqual([
+      { id: topic.id, title: 'Як ⟦налаштувати⟧ тему', section: { id: section.id, title: 'Пошук' }, postCount: 2 },
+    ]);
+    const bySection = (await search('пошук').expect(200)).body;
+    expect(bySection.sections).toEqual([{ id: section.id, title: '⟦Пошук⟧', description: null }]);
+    expect(zebra.topics).toEqual([]);
+    // Sections and topics come only with the first page of posts.
+    const page2 = (await request(app).get('/api/search').query({ q: 'пошук', page: 2 }).set(host).expect(200)).body;
+    expect(page2).toMatchObject({ sections: [], topics: [], page: 2 });
+
     await search('я').expect(400);
     await request(app).get('/api/search').set(host).expect(400);
     // The platform host has no forum to search in.
