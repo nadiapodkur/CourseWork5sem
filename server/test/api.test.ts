@@ -840,6 +840,25 @@ describe.skipIf(!enabled)('API (integration)', () => {
       .set('Authorization', `Bearer ${other.body.accessToken}`)
       .expect(404);
 
+    // The same numbers inside the forum, for its admins and owner only.
+    const forumHost = { Host: 'demo.localhost' };
+    const inside = (await request(app)
+      .get('/api/stats')
+      .set({ ...forumHost, Authorization: `Bearer ${ownerToken}` })
+      .expect(200)).body;
+    expect(inside.totals).toEqual(stats.totals);
+    expect(inside.forum.subdomain).toBe('demo');
+    const memberLogin = await request(app)
+      .post('/api/members/login')
+      .set(forumHost)
+      .send({ email: 'member@example.com', password: 'secret123' })
+      .expect(200);
+    await request(app)
+      .get('/api/stats')
+      .set({ ...forumHost, Authorization: `Bearer ${memberLogin.body.token}` })
+      .expect(403);
+    await request(app).get('/api/stats').set(forumHost).expect(401);
+
     const catalog = (await request(app).get('/api/catalog').expect(200)).body.forums;
     expect(catalog).toEqual([expect.objectContaining({ name: 'Demo forum', subdomain: 'demo' })]);
     await request(app).get('/api/catalog').set('Host', 'demo.localhost').expect(404);

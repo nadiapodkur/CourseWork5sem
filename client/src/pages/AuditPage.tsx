@@ -1,20 +1,34 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, type AuditEntry, type AuditPage as AuditResult } from '../api';
+import { api, type AuditEntry, type AuditPage as AuditResult, type ForumStats } from '../api';
+import { PERIODS, StatsView } from './ForumStatsPage';
 import { canManageForum, useMember } from '../auth/MemberProvider';
 import { FormError, useErrorMessage } from '../components/Form';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 
-/** Audit log (demo.localhost/audit): every moderation action, newest first. Admins and the owner. */
+/**
+ * Stats and audit log of the forum (demo.localhost/audit?days=30&page=2): the owner's stats
+ * on top, then every moderation action, newest first. Admins and the owner.
+ */
 export function AuditPage() {
   const { t, lang } = useI18n();
   const { member } = useMember();
   const toMessage = useErrorMessage();
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
+  const days = PERIODS.find((d) => String(d) === params.get('days')) ?? 30;
   const [log, setLog] = useState<AuditResult | null>(null);
+  const [stats, setStats] = useState<ForumStats | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!canManageForum(member)) return;
+    api<ForumStats>(`/api/stats?days=${days}`)
+      .then(setStats)
+      .catch((e: unknown) => setErr(toMessage(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [member?.id, member?.role, days]);
 
   useEffect(() => {
     if (!canManageForum(member)) return;
@@ -35,12 +49,28 @@ export function AuditPage() {
   }
 
   const pages = log ? Math.max(1, Math.ceil(log.total / log.pageSize)) : 1;
-  const goTo = (p: number) => setParams(p === 1 ? {} : { page: String(p) });
+  /** Keeps both the period and the log page in the address. */
+  const update = (next: { days?: number; page?: number }) => {
+    const d = next.days ?? days;
+    const p = next.page ?? page;
+    const out: Record<string, string> = {};
+    if (d !== 30) out.days = String(d);
+    if (p > 1) out.page = String(p);
+    setParams(out);
+  };
+  const goTo = (p: number) => update({ page: p });
 
   return (
     <section className="stack">
-      <h1>{t('audit.title')}</h1>
+      <h1>{t('audit.pageTitle')}</h1>
       <FormError message={err} />
+      {stats ? (
+        <StatsView stats={stats} days={days} onDays={(d) => update({ days: d, page: 1 })} />
+      ) : (
+        !err && <p className="muted" role="status">{t('status.loading')}</p>
+      )}
+
+      <h2>{t('audit.title')}</h2>
       {!log ? (
         !err && <p className="muted" role="status">{t('status.loading')}</p>
       ) : log.entries.length === 0 ? (

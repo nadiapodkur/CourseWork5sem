@@ -40,7 +40,29 @@ export async function forumStats(
   );
   const forum = rows[0];
   if (!forum) throw new HttpError(404, 'forum_not_found');
+  return tenantStats(forum, days);
+}
 
+/**
+ * The same stats seen from inside the forum (demo.localhost), for its admins and owner.
+ * The tenant is already resolved from the Host header, so there is nothing to look up.
+ */
+export async function forumStatsForTenant(
+  tenant: { id: string; subdomain: string; schemaName: string },
+  days: number,
+): Promise<ForumStats> {
+  const { rows } = await pool.query<{ name: string }>('SELECT name FROM public.tenants WHERE id = $1', [tenant.id]);
+  return tenantStats(
+    { id: tenant.id, name: rows[0]?.name ?? tenant.subdomain, subdomain: tenant.subdomain, schema_name: tenant.schemaName },
+    days,
+  );
+}
+
+/** Totals, daily activity and top lists, read from the forum's own schema. */
+async function tenantStats(
+  forum: { id: string; name: string; subdomain: string; schema_name: string },
+  days: number,
+): Promise<ForumStats> {
   return withTenant(forum.schema_name, async (client) => {
     const totals = await client.query<ForumStats['totals']>(
       `SELECT (SELECT count(*)::int FROM members) AS members,

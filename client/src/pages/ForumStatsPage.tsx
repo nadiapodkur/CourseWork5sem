@@ -6,7 +6,7 @@ import { forumUrl } from '../forum';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
 
-const PERIODS = [7, 30, 90] as const;
+export const PERIODS = [7, 30, 90] as const;
 
 /**
  * Owner analytics of one forum (localhost/forums/:id/stats?days=30): totals as stat tiles,
@@ -40,14 +40,6 @@ export function ForumStatsPage() {
   }
   if (!stats) return <p className="muted" role="status">{t('status.loading')}</p>;
 
-  const tiles: [MessageKey, number][] = [
-    ['stats.members', stats.totals.members],
-    ['stats.topics', stats.totals.topics],
-    ['stats.posts', stats.totals.posts],
-    ['stats.openReports', stats.totals.openReports],
-    ['stats.banned', stats.totals.bannedMembers],
-  ];
-
   return (
     <section className="stack">
       <Link to="/dashboard" className="small">{t('stats.back')}</Link>
@@ -57,7 +49,31 @@ export function ForumStatsPage() {
           {forumUrl(stats.forum.subdomain)}
         </a>
       </div>
+      <StatsView stats={stats} days={days} onDays={(d) => setParams(d === 30 ? {} : { days: String(d) })} />
+    </section>
+  );
+}
 
+/**
+ * The stats block itself: tiles, period switch, two daily charts and the top lists.
+ * Shared by the owner's page on the platform and the forum's own stats and log page.
+ */
+export function StatsView({ stats, days, onDays }: {
+  stats: ForumStats;
+  days: number;
+  onDays: (days: number) => void;
+}) {
+  const { t } = useI18n();
+  const tiles: [MessageKey, number][] = [
+    ['stats.members', stats.totals.members],
+    ['stats.topics', stats.totals.topics],
+    ['stats.posts', stats.totals.posts],
+    ['stats.openReports', stats.totals.openReports],
+    ['stats.banned', stats.totals.bannedMembers],
+  ];
+
+  return (
+    <>
       <div className="stat-tiles">
         {tiles.map(([label, value]) => (
           <div key={label} className="card stat-tile">
@@ -69,8 +85,7 @@ export function ForumStatsPage() {
 
       <div className="period-switch" role="group" aria-label={t('stats.period')}>
         {PERIODS.map((d) => (
-          <button key={d} type="button" aria-pressed={d === days}
-            onClick={() => setParams(d === 30 ? {} : { days: String(d) })}>
+          <button key={d} type="button" aria-pressed={d === days} onClick={() => onDays(d)}>
             {t('stats.days').replace('{days}', String(d))}
           </button>
         ))}
@@ -89,7 +104,7 @@ export function ForumStatsPage() {
         <TopList title={t('stats.topMembers')} empty={t('stats.noActivity')}
           rows={stats.topMembers.map((m) => ({ key: m.id, name: m.displayName, posts: m.posts }))} />
       </div>
-    </section>
+    </>
   );
 }
 
