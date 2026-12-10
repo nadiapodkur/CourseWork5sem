@@ -90,7 +90,7 @@ export function TopicPage() {
   const react = (post: Post, value: 1 | -1) =>
     act(async () => {
       const remove = post.myReaction === value;
-      const r = await api<{ score: number; myReaction: 1 | -1 | null }>(`/api/posts/${post.id}/reaction`, {
+      const r = await api<Pick<Post, 'likes' | 'dislikes' | 'myReaction'>>(`/api/posts/${post.id}/reaction`, {
         method: remove ? 'DELETE' : 'PUT',
         body: remove ? undefined : { value },
       });
@@ -228,7 +228,10 @@ export function TopicPage() {
   );
 }
 
-/** 👍 score 👎. Guests and the post's author see the score, but the buttons are disabled. */
+/**
+ * 👍 N and 👎 M as two separate counters, so a click changes only the number next to the
+ * button. Guests and the post's author see the counts, but the buttons are disabled.
+ */
 function ReactionBar({ post, canReact, onReact }: {
   post: Post;
   canReact: boolean;
@@ -238,10 +241,13 @@ function ReactionBar({ post, canReact, onReact }: {
   return (
     <div className="reactions">
       <button type="button" disabled={!canReact} aria-pressed={post.myReaction === 1}
-        aria-label={t('posts.like')} onClick={() => onReact(1)}>👍</button>
-      <span className="small" aria-label={t('posts.score')}>{post.score}</span>
+        aria-label={`${t('posts.like')}: ${post.likes}`} onClick={() => onReact(1)}>
+        👍 <span className="small">{post.likes}</span>
+      </button>
       <button type="button" disabled={!canReact} aria-pressed={post.myReaction === -1}
-        aria-label={t('posts.dislike')} onClick={() => onReact(-1)}>👎</button>
+        aria-label={`${t('posts.dislike')}: ${post.dislikes}`} onClick={() => onReact(-1)}>
+        👎 <span className="small">{post.dislikes}</span>
+      </button>
     </div>
   );
 }

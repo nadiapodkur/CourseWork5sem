@@ -684,17 +684,17 @@ describe.skipIf(!enabled)('API (integration)', () => {
         ? request(app).delete(`/api/posts/${postId}/reaction`).set(as)
         : request(app).put(`/api/posts/${postId}/reaction`).set(as).send({ value });
 
-    expect((await posts(host))[0]).toMatchObject({ score: 0, myReaction: null });
-    expect((await react(strangerAuth, 1).expect(200)).body).toEqual({ score: 1, myReaction: 1 });
-    expect((await react(ownerAuth, 1).expect(200)).body).toEqual({ score: 2, myReaction: 1 });
+    expect((await posts(host))[0]).toMatchObject({ likes: 0, dislikes: 0, myReaction: null });
+    expect((await react(strangerAuth, 1).expect(200)).body).toEqual({ likes: 1, dislikes: 0, myReaction: 1 });
+    expect((await react(ownerAuth, 1).expect(200)).body).toEqual({ likes: 2, dislikes: 0, myReaction: 1 });
     // A second click with another value changes the reaction instead of adding one.
-    expect((await react(strangerAuth, -1).expect(200)).body).toEqual({ score: 0, myReaction: -1 });
+    expect((await react(strangerAuth, -1).expect(200)).body).toEqual({ likes: 1, dislikes: 1, myReaction: -1 });
 
-    expect((await posts(strangerAuth))[0]).toMatchObject({ score: 0, myReaction: -1 });
-    expect((await posts(ownerAuth))[0]).toMatchObject({ score: 0, myReaction: 1 });
-    expect((await posts(host))[0]).toMatchObject({ score: 0, myReaction: null });
+    expect((await posts(strangerAuth))[0]).toMatchObject({ likes: 1, dislikes: 1, myReaction: -1 });
+    expect((await posts(ownerAuth))[0]).toMatchObject({ likes: 1, dislikes: 1, myReaction: 1 });
+    expect((await posts(host))[0]).toMatchObject({ likes: 1, dislikes: 1, myReaction: null });
 
-    expect((await react(strangerAuth).expect(200)).body).toEqual({ score: 1, myReaction: null });
+    expect((await react(strangerAuth).expect(200)).body).toEqual({ likes: 1, dislikes: 0, myReaction: null });
     expect((await react(memberAuth, 1).expect(403)).body.error).toBe('own_post');
     await react(strangerAuth, 2).expect(400);
     await react(host, 1).expect(401);

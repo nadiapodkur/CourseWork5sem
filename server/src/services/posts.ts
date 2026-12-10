@@ -21,11 +21,15 @@ export interface Post {
   quoteOf: string | null;
   createdAt: string;
   updatedAt: string;
-  /** Sum of all reactions: +1 per 👍, −1 per 👎. */
-  score: number;
+  /** How many members liked / disliked the post (shown separately, not as one sum). */
+  likes: number;
+  dislikes: number;
   /** The viewer's own reaction, or null (also for guests). */
   myReaction: 1 | -1 | null;
 }
+
+/** Reaction counters of one post as the viewer sees them. */
+export type ReactionState = Pick<Post, 'likes' | 'dislikes' | 'myReaction'>;
 
 /** One page of a topic's posts plus what the client needs to draw page links. */
 export interface PostPage {
@@ -50,12 +54,13 @@ interface PostRow {
   quote_of: string | null;
   created_at: Date;
   updated_at: Date;
-  score: number;
+  likes: number;
+  dislikes: number;
   my_reaction: 1 | -1 | null;
 }
 
 /**
- * Post columns, the author's name, the reaction score and the viewer's own reaction.
+ * Post columns, the author's name, like and dislike counts and the viewer's own reaction.
  * `viewer` is the number of the query parameter holding the viewer's id (NULL for guests),
  * because each query places it at a different position.
  */
@@ -63,7 +68,8 @@ function postSelect(viewer: number): string {
   return `
   SELECT p.id, p.topic_id, p.author_id, m.display_name AS author_name,
          p.body, p.quote_of, p.created_at, p.updated_at,
-         (SELECT coalesce(sum(r.value), 0)::int FROM reactions r WHERE r.post_id = p.id) AS score,
+         (SELECT count(*)::int FROM reactions r WHERE r.post_id = p.id AND r.value = 1) AS likes,
+         (SELECT count(*)::int FROM reactions r WHERE r.post_id = p.id AND r.value = -1) AS dislikes,
          (SELECT r.value FROM reactions r WHERE r.post_id = p.id AND r.member_id = $${viewer}::uuid) AS my_reaction
     FROM posts p
     JOIN members m ON m.id = p.author_id`;
@@ -78,7 +84,8 @@ function toPost(r: PostRow): Post {
     quoteOf: r.quote_of,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),
-    score: r.score,
+    likes: r.likes,
+    dislikes: r.dislikes,
     myReaction: r.my_reaction,
   };
 }
@@ -204,7 +211,7 @@ export async function setReaction(
   actor: MemberClaims,
   postId: string,
   value: 1 | -1 | null,
-): Promise<{ score: number; myReaction: 1 | -1 | null }> {
+): Promise<ReactionState> {
   return withTenant(schema, async (client) => {
     const { rows } = await client.query<{ author_id: string }>(
       `SELECT author_id FROM posts WHERE id = $1 AND status = 'published'`,
@@ -224,6 +231,6 @@ export async function setReaction(
       );
     }
     const fresh = await selectPost(client, postId, actor.sub);
-    return { score: fresh.score, myReaction: fresh.myReaction };
+    return { likes: fresh.likes, dislikes: fresh.dislikes, myReaction: fresh.myReaction };
   });
 }

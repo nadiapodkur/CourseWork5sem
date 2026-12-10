@@ -32,7 +32,8 @@ export interface Post {
   quoteOf: string | null;
   createdAt: string;
   updatedAt: string;
-  score: number;
+  likes: number;
+  dislikes: number;
   myReaction: 1 | -1 | null;
 }
 
