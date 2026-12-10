@@ -1,34 +1,50 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api, type CatalogForum } from '../api';
 import { useAuth } from '../auth/AuthProvider';
+import { forumUrl } from '../forum';
 import { useI18n } from '../i18n/I18nProvider';
 
-type ApiState = 'loading' | 'ok' | 'down';
-
-/** Platform landing page (prototype: fig. 4.1). */
+/**
+ * Platform landing page: an "inspiration" column with live forums of the platform
+ * (the catalog's first entries) and the main call to action.
+ */
 export function LandingPage() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const [api, setApi] = useState<ApiState>('loading');
+  const [forums, setForums] = useState<CatalogForum[] | null>(null);
 
   useEffect(() => {
-    const ctrl = new AbortController();
-    fetch('/health/live', { signal: ctrl.signal })
-      .then((r) => setApi(r.ok ? 'ok' : 'down'))
-      .catch((e: unknown) => {
-        if (!(e instanceof DOMException && e.name === 'AbortError')) setApi('down');
-      });
-    return () => ctrl.abort();
+    api<{ forums: CatalogForum[] }>('/api/catalog')
+      .then((r) => setForums(r.forums.slice(0, 6)))
+      .catch(() => setForums([]));
   }, []);
 
   return (
-    <section className="hero">
-      <h1>{t('landing.title')}</h1>
-      <p className="muted">{t('landing.subtitle')}</p>
-      <Link to={user ? '/dashboard' : '/register'} className="button-link primary">{t('landing.cta')}</Link>
-      <p className="status" role="status">
-        {t('landing.apiStatus')}: <span data-state={api}>{t(`status.${api}`)}</span>
-      </p>
-    </section>
+    <div className="landing">
+      <aside className="card inspiration" aria-labelledby="inspiration-title">
+        <h2 id="inspiration-title">{t('landing.inspiration')}</h2>
+        {forums === null ? (
+          <p className="muted small" role="status">{t('status.loading')}</p>
+        ) : forums.length === 0 ? (
+          <p className="muted small">{t('catalog.empty')}</p>
+        ) : (
+          <ul>
+            {forums.map((f) => (
+              <li key={f.subdomain}>
+                <a href={forumUrl(f.subdomain)}>{f.name}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to="/forums" className="small">{t('landing.allForums')}</Link>
+      </aside>
+
+      <section className="hero">
+        <h1>{t('landing.title')}</h1>
+        <p className="muted">{t('landing.subtitle')}</p>
+        <Link to={user ? '/dashboard' : '/register'} className="button-link primary">{t('landing.cta')}</Link>
+      </section>
+    </div>
   );
 }

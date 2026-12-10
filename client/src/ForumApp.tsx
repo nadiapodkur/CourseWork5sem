@@ -4,7 +4,8 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { SectionPage } from './pages/SectionPage';
 import { SectionsPage } from './pages/SectionsPage';
 import { TopicPage } from './pages/TopicPage';
-import { useTheme } from './useTheme';
+import { AlertIcon, ChartIcon, SearchIcon, UsersIcon } from './components/Icons';
+import { IconLink, LangThemeButtons, UserMenu } from './components/HeaderControls';
 import { ForumLoginPage, ForumRegisterPage } from './pages/ForumAuthPage';
 import { canManageForum, canModerate, useMember } from './auth/MemberProvider';
 import { AuditPage } from './pages/AuditPage';
@@ -13,39 +14,33 @@ import { ReportsPage } from './pages/ReportsPage';
 import { SearchPage } from './pages/SearchPage';
 
 
-/** Root layout of a forum site (demo.localhost): forum header, then forum pages. */
+/** Root layout of a forum site (demo.localhost): icon header, then forum pages. */
 export function ForumApp({ subdomain }: { subdomain: string }) {
-  const { t, lang, setLang } = useI18n();
-  const { theme, toggleTheme } = useTheme();
+  const { t } = useI18n();
   const { member, logout } = useMember();
 
   return (
     <>
       <header className="header">
         <Link to="/" className="brand">{subdomain}</Link>
-        <nav className="header-actions">
-          <Link to="/search">{t('search.nav')}</Link>
-          {member === undefined ? null : member ? (
+        <nav className="header-actions" aria-label={t('a11y.mainNav')}>
+          <IconLink to="/search" label={t('search.nav')}><SearchIcon /></IconLink>
+          {canModerate(member) && (
             <>
-              {canModerate(member) && (
-                <>
-                  <Link to="/reports">{t('reports.nav')}</Link>
-                  <Link to="/members">{t('members.nav')}</Link>
-                </>
-              )}
-              {canManageForum(member) && <Link to="/audit">{t('audit.nav')}</Link>}
-              <span className="muted">{member.displayName}</span>
-              <button type="button" onClick={logout}>{t('nav.logout')}</button>
+              <IconLink to="/reports" label={t('reports.nav')}><AlertIcon /></IconLink>
+              <IconLink to="/members" label={t('members.nav')}><UsersIcon /></IconLink>
             </>
-          ) : (
-              <Link to="/login">{t('nav.login')}</Link>
           )}
-          <button type="button" onClick={() => setLang(lang === 'uk' ? 'en' : 'uk')} aria-label={t('a11y.switchLang')}>
-            {lang === 'uk' ? 'EN' : 'UA'}
-          </button>
-          <button type="button" onClick={toggleTheme} aria-label={t('a11y.switchTheme')}>
-            {theme === 'dark' ? '☀' : '☾'}
-          </button>
+          {canManageForum(member) && <IconLink to="/audit" label={t('audit.nav')}><ChartIcon /></IconLink>}
+          <LangThemeButtons />
+          {member === undefined ? null : member ? (
+            <UserMenu title={member.displayName} items={[{ label: t('nav.logout'), onSelect: logout }]} />
+          ) : (
+            <UserMenu items={[
+              { label: t('nav.login'), to: '/login' },
+              { label: t('nav.register'), to: '/register' },
+            ]} />
+          )}
         </nav>
       </header>
       <main className="main">

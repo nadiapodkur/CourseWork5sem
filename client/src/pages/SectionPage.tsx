@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type Section, type Topic } from '../api';
-import { useMember } from '../auth/MemberProvider';
+import { canModerate, useMember } from '../auth/MemberProvider';
+import { IconButton } from '../components/HeaderControls';
+import { PencilIcon, TrashIcon } from '../components/Icons';
 import { Field, FormError, TextAreaField, useErrorMessage, useSubmit } from '../components/Form';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -31,6 +33,28 @@ export function SectionPage() {
       .catch((e: unknown) => setErr(toMessage(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const isModerator = canModerate(member);
+
+  /** Same rules as the server: the author while open (rename) or unanswered (delete); moderators always. */
+  const act = async (fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      window.alert(toMessage(e));
+    }
+  };
+  const rename = (topic: Topic) => act(async () => {
+    const title = window.prompt(t('topics.renamePrompt'), topic.title)?.trim();
+    if (!title || title === topic.title) return;
+    const r = await api<{ topic: Topic }>(`/api/topics/${topic.id}`, { method: 'PATCH', body: { title } });
+    setTopics((list) => list?.map((x) => (x.id === topic.id ? r.topic : x)) ?? null);
+  });
+  const remove = (topic: Topic) => act(async () => {
+    if (!window.confirm(t('topics.confirmDelete').replace('{title}', topic.title))) return;
+    await api(`/api/topics/${topic.id}`, { method: 'DELETE' });
+    setTopics((list) => list?.filter((x) => x.id !== topic.id) ?? null);
+  });
 
   if (err) {
     return (
@@ -67,6 +91,16 @@ export function SectionPage() {
                 </div>
               </div>
               <span className="muted small">{t('topics.posts').replace('{count}', String(topic.postCount))}</span>
+              {member && (isModerator || member.id === topic.author.id) && (
+                <span className="item-actions">
+                  {(isModerator || !topic.locked) && (
+                    <IconButton label={t('topics.rename')} onClick={() => void rename(topic)}><PencilIcon /></IconButton>
+                  )}
+                  {(isModerator || topic.postCount === 1) && (
+                    <IconButton label={t('topics.delete')} danger onClick={() => void remove(topic)}><TrashIcon /></IconButton>
+                  )}
+                </span>
+              )}
             </li>
           ))}
         </ul>

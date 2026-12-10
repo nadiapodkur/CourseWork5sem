@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type Post, type PostPage, type Topic } from '../api';
 import { canModerate, useMember } from '../auth/MemberProvider';
+import { IconButton } from '../components/HeaderControls';
+import { FlagIcon, PencilIcon, QuoteIcon, TrashIcon } from '../components/Icons';
 import { FormError, TextAreaField, useErrorMessage, useSubmit } from '../components/Form';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -128,7 +130,7 @@ export function TopicPage() {
               </button>
             </>
           )}
-          <button type="button" onClick={() => void deleteTopic()}>{t('topics.delete')}</button>
+          <IconButton label={t('topics.delete')} danger onClick={() => void deleteTopic()}><TrashIcon /></IconButton>
         </div>
       )}
 
@@ -175,16 +177,16 @@ export function TopicPage() {
                   {member && (
                     <div className="header-actions">
                       {open && (
-                        <button type="button" onClick={() => setQuote(post)}>{t('posts.quote')}</button>
+                        <IconButton label={t('posts.quote')} onClick={() => setQuote(post)}><QuoteIcon /></IconButton>
                       )}
                       {canChange && (
-                        <button type="button" onClick={() => setEditingId(post.id)}>{t('posts.edit')}</button>
+                        <IconButton label={t('posts.edit')} onClick={() => setEditingId(post.id)}><PencilIcon /></IconButton>
                       )}
                       {canChange && !isFirst && (
-                        <button type="button" onClick={() => void deletePost(post)}>{t('posts.delete')}</button>
+                        <IconButton label={t('posts.delete')} danger onClick={() => void deletePost(post)}><TrashIcon /></IconButton>
                       )}
                       {member.id !== post.author.id && (
-                        <button type="button" onClick={() => void reportPost(post)}>{t('reports.report')}</button>
+                        <IconButton label={t('reports.report')} onClick={() => void reportPost(post)}><FlagIcon /></IconButton>
                       )}
                     </div>
                   )}

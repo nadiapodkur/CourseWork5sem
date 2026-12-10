@@ -4,6 +4,8 @@ import { api, type Section } from '../api';
 import { useI18n } from '../i18n/I18nProvider';
 import { Field, FormError, useErrorMessage } from '../components/Form';
 import { canManageForum, useMember } from '../auth/MemberProvider';
+import { IconButton } from '../components/HeaderControls';
+import { PencilIcon, TrashIcon } from '../components/Icons';
 
 export function SectionsPage() {
   const { t } = useI18n();
@@ -13,6 +15,7 @@ export function SectionsPage() {
   const toMessare = useErrorMessage();
   const [err, setErr] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   async function load() {
     const r = await api<{ sections: Section[] }>('/api/sections');
@@ -36,7 +39,16 @@ export function SectionsPage() {
 
   return (
     <section className="stack">
-      <h1>{t('sections.title')}</h1>
+      <div className="title-row">
+        <h1>{t('sections.title')}</h1>
+        {canManage && (
+          <button type="button" className="icon-button" aria-expanded={creating}
+            onClick={() => setCreating((c) => !c)}
+            aria-label={t('sections.createTitle')} title={t('sections.createTitle')}>
+            <PencilIcon />
+          </button>
+        )}
+      </div>
       <FormError message={err} />
 
       {sections == null ? (
@@ -64,8 +76,8 @@ export function SectionsPage() {
                   </div>
                   {canManage && (
                     <div className="header-actions">
-                      <button type="button" onClick={() => setEditingId(s.id)}>{t('sections.edit')}</button>
-                      <button type="button" onClick={() => void remove(s)}>{t('sections.delete')}</button>
+                      <IconButton label={t('sections.edit')} onClick={() => setEditingId(s.id)}><PencilIcon /></IconButton>
+                      <IconButton label={t('sections.delete')} danger onClick={() => void remove(s)}><TrashIcon /></IconButton>
                     </div>
                   )}
                 </>
@@ -74,7 +86,12 @@ export function SectionsPage() {
           ))}
         </ul>
       )}
-      {canManage && <CreateSectionForm onCreated={load} />}
+      {canManage && creating && (
+        <CreateSectionForm onCreated={async () => {
+          setCreating(false);
+          await load();
+        }} />
+      )}
     </section>
   );
 }
