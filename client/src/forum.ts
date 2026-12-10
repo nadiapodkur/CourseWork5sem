@@ -13,3 +13,9 @@ export function forumSubdomain(hostname: string = window.location.hostname): str
   const sub = host.slice(0, -suffix.length);
   return sub && !sub.includes('.') && sub !== 'www' ? sub : null;
 }
+
+/** Address of a forum from the platform page: `demo` on localhost:5173 -> http://demo.localhost:5173. */
+export function forumUrl(subdomain: string): string {
+  const { protocol, host } = window.location;
+  return `${protocol}//${subdomain}.${host}`;
+}

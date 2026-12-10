@@ -107,6 +107,21 @@ export interface AuditPage {
   total: number;
 }
 
+export interface ForumStats {
+  forum: { id: string; name: string; subdomain: string };
+  days: number;
+  totals: { members: number; topics: number; posts: number; openReports: number; bannedMembers: number };
+  activity: { date: string; posts: number; members: number }[];
+  topSections: { id: string; title: string; posts: number }[];
+  topMembers: { id: string; displayName: string; posts: number }[];
+}
+
+export interface CatalogForum {
+  name: string;
+  subdomain: string;
+  createdAt: string;
+}
+
 /** Forum roles, lowest first — the same order as on the server (`auth/roles.ts`). */
 export const FORUM_ROLES = ['member', 'moderator', 'admin', 'owner'] as const;
 export type ForumRole = (typeof FORUM_ROLES)[number];

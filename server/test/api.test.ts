@@ -784,6 +784,43 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).get('/api/audit?page=0').set(ownerAuth).expect(400);
   });
 
+  it('shows forum stats to its owner only and lists forums in the public catalog', async () => {
+    const owner = { Authorization: `Bearer ${accessToken}` };
+    const forumId = (await request(app).get('/api/forums').set(owner).expect(200)).body.forums[0].id as string;
+
+    const stats = (await request(app).get(`/api/forums/${forumId}/stats`).set(owner).expect(200)).body;
+    expect(stats.forum).toMatchObject({ id: forumId, subdomain: 'demo' });
+    expect(stats.days).toBe(30);
+    expect(stats.activity).toHaveLength(30);
+    const today = stats.activity.at(-1);
+    expect(today.date).toBe(new Date().toISOString().slice(0, 10));
+    // Everything in the test database was created today.
+    expect(today.posts).toBe(stats.totals.posts);
+    expect(today.members).toBe(stats.totals.members);
+    expect(stats.totals).toMatchObject({ members: 3, openReports: 0, bannedMembers: 0 });
+    expect(stats.topMembers[0].displayName).toBe('Member');
+    expect(stats.topSections.length).toBeGreaterThan(0);
+
+    const week = (await request(app).get(`/api/forums/${forumId}/stats?days=7`).set(owner).expect(200)).body;
+    expect(week.activity).toHaveLength(7);
+    await request(app).get(`/api/forums/${forumId}/stats?days=5`).set(owner).expect(400);
+    await request(app).get(`/api/forums/${forumId}/stats`).expect(401);
+
+    // Another owner gets 404, not 403: other owners' forum ids are not confirmed.
+    const other = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'other-owner@example.com', password: 'secret123', displayName: 'Other' })
+      .expect(201);
+    await request(app)
+      .get(`/api/forums/${forumId}/stats`)
+      .set('Authorization', `Bearer ${other.body.accessToken}`)
+      .expect(404);
+
+    const catalog = (await request(app).get('/api/catalog').expect(200)).body.forums;
+    expect(catalog).toEqual([expect.objectContaining({ name: 'Demo forum', subdomain: 'demo' })]);
+    await request(app).get('/api/catalog').set('Host', 'demo.localhost').expect(404);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);

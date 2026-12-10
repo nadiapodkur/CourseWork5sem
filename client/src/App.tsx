@@ -9,7 +9,9 @@ import {
   ResetPasswordPage,
   VerifyEmailPage,
 } from './pages/AuthPages';
+import { CatalogPage } from './pages/CatalogPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ForumStatsPage } from './pages/ForumStatsPage';
 import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { useTheme } from './useTheme';
@@ -26,6 +28,7 @@ export function App() {
       <header className="header">
         <Link to="/" className="brand">{t('app.name')}</Link>
         <nav className="header-actions">
+          <Link to="/forums">{t('catalog.nav')}</Link>
           {user ? (
             <>
               <Link to="/dashboard">{t('nav.dashboard')}</Link>
@@ -56,6 +59,8 @@ export function App() {
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+          <Route path="/forums" element={<CatalogPage />} />
+          <Route path="/forums/:id/stats" element={<RequireAuth><ForumStatsPage /></RequireAuth>} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

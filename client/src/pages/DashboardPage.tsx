@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api, type Forum } from '../api';
+import { forumUrl } from '../forum';
 import { useAuth } from '../auth/AuthProvider';
 import { Field, FormError, useErrorMessage } from '../components/Form';
 import { useI18n } from '../i18n/I18nProvider';
@@ -58,7 +60,10 @@ export function DashboardPage() {
                 </span>
                 <span className="badge">{f.planCode}</span>
                 {f.status === 'active' && (
-                  <a href={forumUrl(f.subdomain)} target="_blank" rel="noreferrer">{t('dash.open')}</a>
+                  <>
+                    <Link to={`/forums/${f.id}/stats`}>{t('stats.link')}</Link>
+                    <a href={forumUrl(f.subdomain)} target="_blank" rel="noreferrer">{t('dash.open')}</a>
+                  </>
                 )}
               </li>
             ))}
@@ -69,11 +74,6 @@ export function DashboardPage() {
       <CreateForumForm disabled={!user?.emailVerified} onCreated={() => void load()} />
     </div>
   );
-}
-
-function forumUrl(subdomain: string): string {
-  const { protocol, host } = window.location;
-  return `${protocol}//${subdomain}.${host}`;
 }
 
 function VerifyBanner({ email }: { email: string }) {
