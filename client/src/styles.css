@@ -25,8 +25,8 @@
 }
 
 :root[data-theme='dark'] {
-  --color-bg: #2b3d41;
-  --color-surface: #34494e;
+  --color-bg: #242331;
+  --color-surface: #242331;
   --color-text: #f6eef5;
   --color-muted: #c9b2c9;
   --color-primary: #f9b9f2;
@@ -34,7 +34,7 @@
   --color-accent: #f9b9f2;
   --color-accent-hover: #fbcdf6;
   --color-accent-text: #2b3d41;
-  --color-border: #4c5f6b;
+  --color-border: #3E2F5B;
   --color-ok: #7fd3a0;
   --color-error: #ff9b94;
   --shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 4px 14px rgb(0 0 0 / 18%);

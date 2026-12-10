@@ -15,7 +15,6 @@ export function SectionsPage() {
   const toMessare = useErrorMessage();
   const [err, setErr] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
 
   async function load() {
     const r = await api<{ sections: Section[] }>('/api/sections');
@@ -39,16 +38,7 @@ export function SectionsPage() {
 
   return (
     <section className="stack">
-      <div className="title-row">
-        <h1>{t('sections.title')}</h1>
-        {canManage && (
-          <button type="button" className="icon-button" aria-expanded={creating}
-            onClick={() => setCreating((c) => !c)}
-            aria-label={t('sections.createTitle')} title={t('sections.createTitle')}>
-            <PencilIcon />
-          </button>
-        )}
-      </div>
+      <h1>{t('sections.title')}</h1>
       <FormError message={err} />
 
       {sections == null ? (
@@ -86,12 +76,7 @@ export function SectionsPage() {
           ))}
         </ul>
       )}
-      {canManage && creating && (
-        <CreateSectionForm onCreated={async () => {
-          setCreating(false);
-          await load();
-        }} />
-      )}
+      {canManage && <CreateSectionForm onCreated={load} />}
     </section>
   );
 }
