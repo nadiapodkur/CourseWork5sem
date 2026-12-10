@@ -744,6 +744,30 @@ describe.skipIf(!enabled)('API (integration)', () => {
     const bySection = (await search('пошук').expect(200)).body;
     expect(bySection.sections).toEqual([{ id: section.id, title: '⟦Пошук⟧', description: null }]);
     expect(zebra.topics).toEqual([]);
+    // By author: alone (newest first, plain snippets), together with text, and literally.
+    const { rows: schemaRows } = await pool.query<{ schema_name: string }>(
+      "SELECT schema_name FROM public.tenants WHERE subdomain = 'demo'",
+    );
+    const strangerPosts = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM "${schemaRows[0]!.schema_name}".posts p
+         JOIN "${schemaRows[0]!.schema_name}".members m ON m.id = p.author_id
+        WHERE m.display_name = 'Stranger' AND p.status = 'published'`,
+    );
+    const byAuthor = (await request(app).get('/api/search').query({ author: 'strang' }).set(host).expect(200)).body;
+    expect(byAuthor.total).toBe(strangerPosts.rows[0]!.n);
+    expect(byAuthor.sections).toEqual([]);
+    expect(byAuthor.hits.every((h: { author: { displayName: string } }) => h.author.displayName === 'Stranger')).toBe(true);
+    const dates = byAuthor.hits.map((h: { createdAt: string }) => h.createdAt);
+    expect(dates).toEqual([...dates].sort().reverse());
+    expect(byAuthor.hits[0].snippet).not.toContain('⟦');
+    const memberTopics = (await request(app).get('/api/search').query({ author: 'Member' }).set(host).expect(200)).body;
+    expect(memberTopics.topics.length).toBeGreaterThan(0);
+    const both = (await request(app).get('/api/search').query({ q: 'зебра', author: 'Owner' }).set(host).expect(200)).body;
+    expect(both.total).toBe(2);
+    expect((await request(app).get('/api/search').query({ q: 'зебра', author: 'Member' }).set(host).expect(200)).body.total).toBe(0);
+    expect((await request(app).get('/api/search').query({ author: '%%' }).set(host).expect(200)).body.total).toBe(0);
+    await request(app).get('/api/search').query({ q: '', author: '' }).set(host).expect(400);
+
     // Sections and topics come only with the first page of posts.
     const page2 = (await request(app).get('/api/search').query({ q: 'пошук', page: 2 }).set(host).expect(200)).body;
     expect(page2).toMatchObject({ sections: [], topics: [], page: 2 });

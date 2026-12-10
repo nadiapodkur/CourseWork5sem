@@ -13,40 +13,56 @@ export function SearchPage() {
   const toMessage = useErrorMessage();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  const author = params.get('author') ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const [draft, setDraft] = useState(q);
+  const [authorDraft, setAuthorDraft] = useState(author);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const ready = q.trim().length >= 2 || author.trim().length >= 2;
 
   useEffect(() => {
     setDraft(q);
+    setAuthorDraft(author);
     setResult(null);
     setErr(null);
-    if (q.trim().length < 2) return;
-    const query = new URLSearchParams({ q, page: String(page) });
+    if (!ready) return;
+    const query = new URLSearchParams({ q, author, page: String(page) });
     api<SearchResult>(`/api/search?${query}`)
       .then(setResult)
       .catch((e: unknown) => setErr(toMessage(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, page]);
+  }, [q, author, page]);
 
+  /** Only non-empty values go into the address, so links stay short (?author=Ірина). */
+  const search = (next: { q: string; author: string; page?: number }) => {
+    const p: Record<string, string> = {};
+    if (next.q) p.q = next.q;
+    if (next.author) p.author = next.author;
+    if (next.page && next.page > 1) p.page = String(next.page);
+    setParams(p);
+  };
   const pages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1;
-  const goTo = (p: number) => setParams(p === 1 ? { q } : { q, page: String(p) });
+  const goTo = (p: number) => search({ q, author, page: p });
 
   return (
     <section className="stack">
       <h1>{t('search.title')}</h1>
       <form className="search-form" role="search" onSubmit={(e) => {
         e.preventDefault();
-        if (draft.trim().length >= 2) setParams({ q: draft.trim() });
+        const nextQ = draft.trim();
+        const nextAuthor = authorDraft.trim();
+        if (nextQ.length >= 2 || nextAuthor.length >= 2) search({ q: nextQ, author: nextAuthor });
       }}>
-        <Field id="search-q" label={t('search.label')} type="search" minLength={2} maxLength={200} required
+        <Field id="search-q" label={t('search.label')} type="search" maxLength={200}
           hint={t('search.hint')} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <Field id="search-author" label={t('search.author')} type="search" maxLength={60}
+          hint={t('search.authorHint')} value={authorDraft} onChange={(e) => setAuthorDraft(e.target.value)} />
         <button className="primary">{t('search.submit')}</button>
       </form>
 
       <FormError message={err} />
-      {q && !err && !result && <p className="muted" role="status">{t('status.loading')}</p>}
+      {ready && !err && !result && <p className="muted" role="status">{t('status.loading')}</p>}
       {result && (
         <>
           {result.total === 0 && result.sections.length === 0 && result.topics.length === 0 && (
@@ -97,7 +113,8 @@ export function SearchPage() {
                 <div className="post-header">
                   <Link to={`/topics/${hit.topic.id}`}><strong>{hit.topic.title}</strong></Link>
                   <span className="muted small">
-                    {hit.author.displayName} · {new Date(hit.createdAt).toLocaleDateString(lang)}
+                    <Link to={`/search?author=${encodeURIComponent(hit.author.displayName)}`}>{hit.author.displayName}</Link>
+                    {' · '}{new Date(hit.createdAt).toLocaleDateString(lang)}
                   </span>
                 </div>
                 <p className="post-body">{highlight(hit.snippet)}</p>

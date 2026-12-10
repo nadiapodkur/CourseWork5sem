@@ -143,7 +143,8 @@ export function TopicPage() {
           return (
             <li key={post.id} className="card post">
               <div className="post-header">
-                <strong>{post.author.displayName}</strong>
+                <Link to={`/search?author=${encodeURIComponent(post.author.displayName)}`}
+                  title={t('search.byAuthor')}><strong>{post.author.displayName}</strong></Link>
                 <span className="muted small">
                   {new Date(post.createdAt).toLocaleString(lang)}
                   {post.updatedAt !== post.createdAt && ` · ${t('posts.edited')}`}

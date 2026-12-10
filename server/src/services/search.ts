@@ -69,50 +69,77 @@ function toHit(r: HitRow): SearchHit {
   };
 }
 
-/**
- * What makes a post a search hit: it is published, its section is public, and its
- * tsvector matches the query (`@@` uses the GIN index on `search_tsv`). `$1` is the query text.
- */
-const MATCH_CONDITIONS = `
-  p.status = 'published'
-  AND s.visibility = 'public'
-  AND p.search_tsv @@ websearch_to_tsquery('simple', $1)`;
+export interface SearchInput {
+  /** Web-search query: words, "an exact phrase", or, -excluded. */
+  query?: string | undefined;
+  /** Part of the author's display name, case-insensitive. */
+  author?: string | undefined;
+}
 
 const HEADLINE_OPTIONS = `'StartSel=${MATCH_START}, StopSel=${MATCH_END}, HighlightAll=true'`;
 
-/**
- * Searches the forum: matching sections and topics (first page only) and a page of
- * published posts in public sections, each list best match first.
- * `query` uses web-search syntax: words, "an exact phrase", or, -excluded.
+/** `%`, `_` and `\\` are wildcards in ILIKE: escape them so a name is matched literally. */
+function likePattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+/*
+ * Every query below takes $1 = search text (or NULL) and $2 = author pattern (or NULL).
+ * `$1::text IS NULL OR ...` switches a filter off when it wasn't given; node-postgres plans
+ * each call with the real values, so PostgreSQL drops the unused branch and still uses the
+ * GIN index on `search_tsv`.
  */
-export async function searchForum(schema: string, query: string, page: number): Promise<SearchPage> {
+const POST_MATCH = `
+  p.status = 'published'
+  AND s.visibility = 'public'
+  AND ($1::text IS NULL OR p.search_tsv @@ websearch_to_tsquery('simple', $1))
+  AND ($2::text IS NULL OR m.display_name ILIKE $2)`;
+
+/**
+ * Searches the forum by text, by author, or both. Returns matching sections (text only, no
+ * author filter) and topics on the first page, and a page of published posts in public
+ * sections: best match first, or newest first when there is no text to rank by.
+ */
+export async function searchForum(schema: string, input: SearchInput, page: number): Promise<SearchPage> {
+  const q = input.query ?? null;
+  const author = input.author ? likePattern(input.author) : null;
   return withTenant(schema, async (client) => {
     let sections: SectionHit[] = [];
     let topics: TopicHit[] = [];
     if (page === 1) {
-      const sectionRows = await client.query<{ id: string; title: string; description: string | null }>(
-        `SELECT s.id, ts_headline('simple', s.title, websearch_to_tsquery('simple', $1), ${HEADLINE_OPTIONS}) AS title,
-                s.description
-           FROM sections s
-          WHERE s.visibility = 'public' AND s.search_tsv @@ websearch_to_tsquery('simple', $1)
-          ORDER BY ts_rank(s.search_tsv, websearch_to_tsquery('simple', $1)) DESC, s.position
-          LIMIT $2`,
-        [query, SEARCH_TITLES_LIMIT],
-      );
-      sections = sectionRows.rows;
+      if (q && !author) {
+        const sectionRows = await client.query<{ id: string; title: string; description: string | null }>(
+          `SELECT s.id, ts_headline('simple', s.title, websearch_to_tsquery('simple', $1), ${HEADLINE_OPTIONS}) AS title,
+                  s.description
+             FROM sections s
+            WHERE s.visibility = 'public' AND s.search_tsv @@ websearch_to_tsquery('simple', $1)
+            ORDER BY ts_rank(s.search_tsv, websearch_to_tsquery('simple', $1)) DESC, s.position
+            LIMIT $2`,
+          [q, SEARCH_TITLES_LIMIT],
+        );
+        sections = sectionRows.rows;
+      }
 
       const topicRows = await client.query<{
         id: string; title: string; section_id: string; section_title: string; post_count: number;
       }>(
-        `SELECT t.id, ts_headline('simple', t.title, websearch_to_tsquery('simple', $1), ${HEADLINE_OPTIONS}) AS title,
+        `SELECT t.id,
+                CASE WHEN $1::text IS NULL THEN t.title
+                     ELSE ts_headline('simple', t.title, websearch_to_tsquery('simple', $1), ${HEADLINE_OPTIONS})
+                END AS title,
                 s.id AS section_id, s.title AS section_title,
                 (SELECT count(*)::int FROM posts p WHERE p.topic_id = t.id AND p.status = 'published') AS post_count
            FROM topics t
            JOIN sections s ON s.id = t.section_id
-          WHERE s.visibility = 'public' AND t.search_tsv @@ websearch_to_tsquery('simple', $1)
-          ORDER BY ts_rank(t.search_tsv, websearch_to_tsquery('simple', $1)) DESC, t.created_at DESC
-          LIMIT $2`,
-        [query, SEARCH_TITLES_LIMIT],
+           JOIN members m ON m.id = t.author_id
+          WHERE s.visibility = 'public'
+            AND ($1::text IS NULL OR t.search_tsv @@ websearch_to_tsquery('simple', $1))
+            AND ($2::text IS NULL OR m.display_name ILIKE $2)
+          ORDER BY CASE WHEN $1::text IS NULL THEN 0
+                        ELSE ts_rank(t.search_tsv, websearch_to_tsquery('simple', $1)) END DESC,
+                   t.created_at DESC
+          LIMIT $3`,
+        [q, author, SEARCH_TITLES_LIMIT],
       );
       topics = topicRows.rows.map((r) => ({
         id: r.id,
@@ -122,31 +149,36 @@ export async function searchForum(schema: string, query: string, page: number): 
       }));
     }
 
-    // All matches, for the page links. Same three conditions as the page query below.
+    // All matching posts, for the page links. Same conditions as the page query below.
     const { rows: countRows } = await client.query<{ total: number }>(
       `SELECT count(*)::int AS total
          FROM posts p
          JOIN topics t ON t.id = p.topic_id
          JOIN sections s ON s.id = t.section_id
-        WHERE ${MATCH_CONDITIONS}`,
-      [query],
+         JOIN members m ON m.id = p.author_id
+        WHERE ${POST_MATCH}`,
+      [q, author],
     );
     const total = countRows[0]!.total;
 
-    // One page of matches, best first; equally ranked posts — newest first.
+    // One page of posts: best match first (newest first among equals, or when only the author is given).
     const { rows } = await client.query<HitRow>(
       `SELECT p.id AS post_id, t.id AS topic_id, t.title AS topic_title,
               p.author_id, m.display_name AS author_name, p.created_at,
-              ts_headline('simple', p.body, websearch_to_tsquery('simple', $1),
-                          'StartSel=${MATCH_START}, StopSel=${MATCH_END}, MaxWords=30, MinWords=10') AS snippet
+              CASE WHEN $1::text IS NULL THEN left(p.body, 240)
+                   ELSE ts_headline('simple', p.body, websearch_to_tsquery('simple', $1),
+                                    'StartSel=${MATCH_START}, StopSel=${MATCH_END}, MaxWords=30, MinWords=10')
+              END AS snippet
          FROM posts p
          JOIN topics t ON t.id = p.topic_id
          JOIN sections s ON s.id = t.section_id
          JOIN members m ON m.id = p.author_id
-        WHERE ${MATCH_CONDITIONS}
-        ORDER BY ts_rank(p.search_tsv, websearch_to_tsquery('simple', $1)) DESC, p.created_at DESC
-        LIMIT $2 OFFSET $3`,
-      [query, SEARCH_PAGE_SIZE, (page - 1) * SEARCH_PAGE_SIZE],
+        WHERE ${POST_MATCH}
+        ORDER BY CASE WHEN $1::text IS NULL THEN 0
+                      ELSE ts_rank(p.search_tsv, websearch_to_tsquery('simple', $1)) END DESC,
+                 p.created_at DESC
+        LIMIT $3 OFFSET $4`,
+      [q, author, SEARCH_PAGE_SIZE, (page - 1) * SEARCH_PAGE_SIZE],
     );
 
     return { sections, topics, hits: rows.map(toHit), page, pageSize: SEARCH_PAGE_SIZE, total };
