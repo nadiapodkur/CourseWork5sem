@@ -1,8 +1,9 @@
 import type pg from 'pg';
-import { hasForumRole } from '../auth/roles.js';
+import { type ForumRole, hasForumRole, outranks } from '../auth/roles.js';
 import type { MemberClaims } from '../auth/tokens.js';
 import { withTenant } from '../db/tenant.js';
 import { HttpError } from '../middleware/error.js';
+import { logAction } from './audit.js';
 
 /**
  * Posts (ТЗ п. 4.1.3): messages inside a topic. The first post is the topic's text.
@@ -16,7 +17,7 @@ export const POSTS_PAGE_SIZE = 20;
 export interface Post {
   id: string;
   topicId: string;
-  author: { id: string; displayName: string };
+  author: { id: string; displayName: string; role: ForumRole };
   body: string;
   quoteOf: string | null;
   createdAt: string;
@@ -50,6 +51,7 @@ interface PostRow {
   topic_id: string;
   author_id: string;
   author_name: string;
+  author_role: ForumRole;
   body: string;
   quote_of: string | null;
   created_at: Date;
@@ -66,7 +68,7 @@ interface PostRow {
  */
 function postSelect(viewer: number): string {
   return `
-  SELECT p.id, p.topic_id, p.author_id, m.display_name AS author_name,
+  SELECT p.id, p.topic_id, p.author_id, m.display_name AS author_name, m.role AS author_role,
          p.body, p.quote_of, p.created_at, p.updated_at,
          (SELECT count(*)::int FROM reactions r WHERE r.post_id = p.id AND r.value = 1) AS likes,
          (SELECT count(*)::int FROM reactions r WHERE r.post_id = p.id AND r.value = -1) AS dislikes,
@@ -79,7 +81,7 @@ function toPost(r: PostRow): Post {
   return {
     id: r.id,
     topicId: r.topic_id,
-    author: { id: r.author_id, displayName: r.author_name },
+    author: { id: r.author_id, displayName: r.author_name, role: r.author_role },
     body: r.body,
     quoteOf: r.quote_of,
     createdAt: r.created_at.toISOString(),
@@ -158,13 +160,23 @@ export async function createPost(schema: string, actor: MemberClaims, input: Cre
 }
 
 /** Loads what the permission checks need: author, topic lock and whether it opens the topic. */
-async function loadForChange(client: pg.PoolClient, id: string) {
-  const { rows } = await client.query<{ author_id: string; locked: boolean; is_first: boolean }>(
-    `SELECT p.author_id, t.locked,
+interface ChangeTarget {
+  author_id: string;
+  author_name: string;
+  author_role: ForumRole;
+  topic_id: string;
+  locked: boolean;
+  is_first: boolean;
+}
+
+async function loadForChange(client: pg.PoolClient, id: string): Promise<ChangeTarget> {
+  const { rows } = await client.query<ChangeTarget>(
+    `SELECT p.author_id, m.display_name AS author_name, m.role AS author_role, p.topic_id, t.locked,
             p.id = (SELECT f.id FROM posts f WHERE f.topic_id = p.topic_id
                      ORDER BY f.created_at, f.id LIMIT 1) AS is_first
        FROM posts p
        JOIN topics t ON t.id = p.topic_id
+       JOIN members m ON m.id = p.author_id
       WHERE p.id = $1 AND p.status = 'published'`,
     [id],
   );
@@ -173,17 +185,41 @@ async function loadForChange(client: pg.PoolClient, id: string) {
   return post;
 }
 
-/** Same rule as topics: the author while the topic is open, moderators always. */
-function assertCanChange(actor: MemberClaims, post: { author_id: string; locked: boolean }): void {
+/**
+ * The author may change their own post while the topic is open. Someone else's post
+ * may be changed only by a moderator who outranks its author, so a moderator cannot
+ * rewrite an admin's or the owner's words, and an admin cannot rewrite the owner's.
+ */
+function assertCanChange(actor: MemberClaims, post: ChangeTarget): void {
   const isModerator = hasForumRole(actor.role, 'moderator');
-  if (post.author_id !== actor.sub && !isModerator) throw new HttpError(403, 'forbidden');
+  if (post.author_id !== actor.sub && !(isModerator && outranks(actor.role, post.author_role))) {
+    throw new HttpError(403, 'forbidden');
+  }
   if (post.locked && !isModerator) throw new HttpError(403, 'topic_locked');
+}
+
+/** A moderator's change to someone else's post goes to the audit log; own edits do not. */
+async function logModeration(
+  client: pg.PoolClient,
+  actor: MemberClaims,
+  action: 'post.edit' | 'post.delete',
+  id: string,
+  post: ChangeTarget,
+): Promise<void> {
+  if (post.author_id === actor.sub) return;
+  await logAction(client, actor.sub, action, { type: 'post', id }, {
+    authorId: post.author_id,
+    authorName: post.author_name,
+    topicId: post.topic_id,
+  });
 }
 
 export async function updatePost(schema: string, actor: MemberClaims, id: string, body: string): Promise<Post> {
   return withTenant(schema, async (client) => {
-    assertCanChange(actor, await loadForChange(client, id));
+    const post = await loadForChange(client, id);
+    assertCanChange(actor, post);
     await client.query('UPDATE posts SET body = $1, updated_at = now() WHERE id = $2', [body, id]);
+    await logModeration(client, actor, 'post.edit', id, post);
     return selectPost(client, id, actor.sub);
   });
 }
@@ -198,6 +234,7 @@ export async function deletePost(schema: string, actor: MemberClaims, id: string
     assertCanChange(actor, post);
     if (post.is_first) throw new HttpError(409, 'post_is_topic_start');
     await client.query(`UPDATE posts SET status = 'deleted', updated_at = now() WHERE id = $1`, [id]);
+    await logModeration(client, actor, 'post.delete', id, post);
   });
 }
 

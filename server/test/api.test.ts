@@ -864,6 +864,63 @@ describe.skipIf(!enabled)('API (integration)', () => {
     await request(app).get('/api/catalog').set('Host', 'demo.localhost').expect(404);
   });
 
+  it('lets moderators change only posts of lower roles and logs every such change', async () => {
+    const host = { Host: 'demo.localhost' };
+    const ownerAuth = { ...host, Authorization: `Bearer ${ownerToken}` };
+    const login = async (email: string) =>
+      (await request(app).post('/api/members/login').set(host).send({ email, password: 'secret123' }).expect(200))
+        .body.token as string;
+    const memberAuth = { ...host, Authorization: `Bearer ${await login('member@example.com')}` };
+    const mod = await request(app)
+      .post('/api/members/register')
+      .set(host)
+      .send({ email: 'mod@example.com', password: 'secret123', displayName: 'Mod' })
+      .expect(201);
+    await request(app).patch(`/api/members/${mod.body.member.id}/role`).set(ownerAuth).send({ role: 'moderator' }).expect(200);
+    const modAuth = { ...host, Authorization: `Bearer ${mod.body.token}` };
+
+    const section = (await request(app).post('/api/sections').set(ownerAuth).send({ title: 'Ранги' }).expect(201))
+      .body.section;
+    const topic = (
+      await request(app).post('/api/topics').set(memberAuth).send({ sectionId: section.id, title: 'Тема', body: 'Старт' })
+        .expect(201)
+    ).body.topic;
+    const reply = async (auth: object, body: string) =>
+      (await request(app).post('/api/posts').set(auth).send({ topicId: topic.id, body }).expect(201)).body.post;
+    const memberPost = await reply(memberAuth, 'Від учасника');
+    const ownerPost = await reply(ownerAuth, 'Від власника');
+    const modPost = await reply(modAuth, 'Від модератора');
+    expect(memberPost.author.role).toBe('member');
+    expect(ownerPost.author.role).toBe('owner');
+
+    const auditCount = async () => (await request(app).get('/api/audit').set(ownerAuth).expect(200)).body.total as number;
+    const before = await auditCount();
+
+    // Own posts: no log entry.
+    await request(app).patch(`/api/posts/${memberPost.id}`).set(memberAuth).send({ body: 'Сам виправив' }).expect(200);
+    await request(app).patch(`/api/posts/${modPost.id}`).set(modAuth).send({ body: 'Своє' }).expect(200);
+    expect(await auditCount()).toBe(before);
+
+    // Higher or equal roles are off limits, for edits and deletes alike.
+    await request(app).patch(`/api/posts/${ownerPost.id}`).set(modAuth).send({ body: 'Чуже' }).expect(403);
+    await request(app).delete(`/api/posts/${ownerPost.id}`).set(modAuth).expect(403);
+
+    // A lower role: allowed, and each change is logged with the author's name.
+    await request(app).patch(`/api/posts/${memberPost.id}`).set(modAuth).send({ body: 'Прибрав образу' }).expect(200);
+    await request(app).delete(`/api/posts/${memberPost.id}`).set(modAuth).expect(204);
+    // The owner outranks the moderator, so the owner may change the moderator's post.
+    await request(app).patch(`/api/posts/${modPost.id}`).set(ownerAuth).send({ body: 'Власник' }).expect(200);
+
+    const log = (await request(app).get('/api/audit').set(ownerAuth).expect(200)).body;
+    expect(log.total).toBe(before + 3);
+    expect(log.entries.slice(0, 3)).toMatchObject([
+      { action: 'post.edit', actor: { displayName: 'Owner' }, target: { type: 'post', id: modPost.id },
+        details: { authorName: 'Mod', topicId: topic.id } },
+      { action: 'post.delete', actor: { displayName: 'Mod' }, target: { id: memberPost.id }, details: { authorName: 'Member' } },
+      { action: 'post.edit', actor: { displayName: 'Mod' }, target: { id: memberPost.id }, details: { authorName: 'Member' } },
+    ]);
+  });
+
   it('rotates refresh tokens and revokes everything on reuse', async () => {
     const first = await request(app).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     const second = refreshCookie(first);

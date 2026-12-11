@@ -27,7 +27,7 @@ export interface Topic {
 export interface Post {
   id: string;
   topicId: string;
-  author: { id: string; displayName: string };
+  author: { id: string; displayName: string; role: ForumRole };
   body: string;
   quoteOf: string | null;
   createdAt: string;

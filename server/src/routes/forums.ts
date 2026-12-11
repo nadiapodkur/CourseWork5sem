@@ -38,7 +38,7 @@ export function createForumsRouter() {
 
   // GET /api/forums/:id/stats?days=30 — analytics for the forum's owner (ТЗ п. 4.1.1.1)
   router.get('/:id/stats', async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const { days } = StatsQuery.parse(req.query);
     res.json(await stats.forumStats(req.user!, id, days));
   });
@@ -56,12 +56,12 @@ export function createAdminRouter() {
   });
 
   router.post('/forums/:id/block', async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     res.json({ forum: await provisioning.setForumBlocked(id, true) });
   });
 
   router.post('/forums/:id/unblock', async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     res.json({ forum: await provisioning.setForumBlocked(id, false) });
   });
 

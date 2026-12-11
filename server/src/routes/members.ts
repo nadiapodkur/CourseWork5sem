@@ -58,18 +58,18 @@ export function createMemberRouter() {
   });
 
   router.post('/:id/ban', requireForumRole('moderator'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const body = BanBody.parse(req.body);
     res.json({ member: await moderation.banMember(req.tenant!.schemaName, req.member!, id, body) });
   });
 
   router.delete('/:id/ban', requireForumRole('moderator'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     res.json({ member: await moderation.unbanMember(req.tenant!.schemaName, req.member!, id) });
   });
 
   router.patch('/:id/role', requireForumRole('admin'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const { role } = RoleBody.parse(req.body);
     res.json({ member: await moderation.setMemberRole(req.tenant!.schemaName, req.member!, id, role) });
   });

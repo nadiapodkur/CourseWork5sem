@@ -15,7 +15,7 @@ const SearchQuery = z
     page: z.coerce.number().int().min(1).max(500).default(1),
   })
   .refine((v) => (v.q !== undefined && v.q.length >= 2) || (v.author !== undefined && v.author.length >= 2), {
-    message: 'query_or_author_required',
+    error: 'query_or_author_required',
   });
 
 export function createSearchRouter() {

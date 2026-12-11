@@ -6,7 +6,7 @@ import * as reports from '../services/reports.js';
 /** Reports: /api/reports/* on a forum host. Filing is for members, the queue for moderators. */
 
 const CreateReportBody = z.object({
-  postId: z.string().uuid(),
+  postId: z.uuid(),
   reason: z.string().trim().min(3).max(500),
 });
 
@@ -32,7 +32,7 @@ export function createReportsRouter() {
   });
 
   router.post('/:id/resolve', requireForumRole('moderator'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const { action } = ResolveBody.parse(req.body);
     await reports.resolveReport(req.tenant!.schemaName, req.member!, id, action);
     res.status(204).end();

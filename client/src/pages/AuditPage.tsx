@@ -127,7 +127,11 @@ function describe(e: AuditEntry, t: (key: MessageKey) => string): string {
     case 'report.dismiss':
       return t('audit.action.dismiss');
     case 'post.delete':
-      return t('audit.action.deletePost');
+      return d.reportId
+        ? t('audit.action.deletePost')
+        : `${t('audit.action.deleteOthersPost')}: ${String(d.authorName ?? '—')}`;
+    case 'post.edit':
+      return `${t('audit.action.editPost')}: ${String(d.authorName ?? '—')}`;
     default:
       return e.action;
   }

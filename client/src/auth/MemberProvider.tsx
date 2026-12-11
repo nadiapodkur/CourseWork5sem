@@ -91,7 +91,7 @@ export function canManageForum(member: Member | null | undefined): boolean {
   return member?.role === 'admin' || member?.role === 'owner';
 }
 
-/** Mirrors `hasForumRole(role, 'moderator')`: pin, lock, edit or delete anyone's posts. */
+/** Mirrors `hasForumRole(role, 'moderator')`: pin and lock topics, edit or delete posts of lower roles. */
 export function canModerate(member: Member | null | undefined): boolean {
   return member?.role === 'moderator' || canManageForum(member);
 }

@@ -9,11 +9,11 @@ import * as topics from '../services/topics.js';
  */
 
 const ListQuery = z.object({
-  sectionId: z.string().uuid(),
+  sectionId: z.uuid(),
 });
 
 const CreateTopicBody = z.object({
-  sectionId: z.string().uuid(),
+  sectionId: z.uuid(),
   title: z.string().trim().min(3).max(150),
   body: z.string().trim().min(1).max(20_000),
 });
@@ -34,7 +34,7 @@ export function createTopicsRouter() {
   });
 
   router.get('/:id', async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     res.json({ topic: await topics.getTopic(req.tenant!.schemaName, id) });
   });
 
@@ -46,13 +46,13 @@ export function createTopicsRouter() {
   });
 
   router.patch('/:id', requireForumRole('member'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const body = UpdateTopicBody.parse(req.body);
     res.json({ topic: await topics.updateTopic(req.tenant!.schemaName, req.member!, id, body) });
   });
 
   router.delete('/:id', requireForumRole('member'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     await topics.deleteTopic(req.tenant!.schemaName, req.member!, id);
     res.status(204).send();
   });

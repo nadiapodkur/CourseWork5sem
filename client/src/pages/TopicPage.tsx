@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type Post, type PostPage, type Topic } from '../api';
-import { canModerate, useMember } from '../auth/MemberProvider';
+import { canModerate, outranks, useMember } from '../auth/MemberProvider';
 import { IconButton } from '../components/HeaderControls';
 import { FlagIcon, PencilIcon, QuoteIcon, TrashIcon } from '../components/Icons';
 import { FormError, TextAreaField, useErrorMessage, useSubmit } from '../components/Form';
@@ -140,7 +140,9 @@ export function TopicPage() {
       <ol className="forum-list">
         {data.posts.map((post, index) => {
           const isFirst = page === 1 && index === 0;
-          const canChange = open && (isModerator || member?.id === post.author.id);
+          // Own posts while the topic is open; someone else's only if the moderator outranks the author.
+          const canChange = open && !!member &&
+            (member.id === post.author.id || (isModerator && outranks(member.role, post.author.role)));
           const quoted = post.quoteOf ? data.posts.find((p) => p.id === post.quoteOf) : undefined;
           return (
             <li key={post.id} className="card post">

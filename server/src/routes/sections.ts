@@ -11,14 +11,14 @@ import { requireForumRole } from '../middleware/auth.js';
 const CreateSectionBody = z.object({
   title: z.string().trim().min(2).max(80),
   description: z.string().trim().max(500).optional(),
-  parentId: z.string().uuid().optional(),
+  parentId: z.uuid().optional(),
   visibility: z.enum(['public', 'members', 'staff']).default('public'),
 });
 
 const UpdateSectionBody = z.object({
   title: z.string().trim().min(2).max(80),
   description: z.string().trim().max(500).nullable(),
-  parentId: z.string().uuid().nullable(),
+  parentId: z.uuid().nullable(),
   visibility: z.enum(['public', 'members', 'staff']),
   position: z.number().int().min(0),
 }).partial();
@@ -32,7 +32,7 @@ export function createSectionsRouter() {
   });
 
   router.get('/:id', async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     res.json({ section: await sections.getSection(req.tenant!.schemaName, id) });
   });
 
@@ -43,13 +43,13 @@ export function createSectionsRouter() {
   });
 
   router.patch('/:id', requireForumRole('admin'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const body = UpdateSectionBody.parse(req.body);
     res.json({ section: await sections.updateSection(req.tenant!.schemaName, id, body) });
   });
 
   router.delete('/:id', requireForumRole('admin'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     await sections.deleteSection(req.tenant!.schemaName, id);
     res.status(204).end();
   });

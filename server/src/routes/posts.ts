@@ -9,7 +9,7 @@ import * as posts from '../services/posts.js';
  */
 
 const ListQuery = z.object({
-  topicId: z.string().uuid(),
+  topicId: z.uuid(),
   // Query values are strings: coerce "2" -> 2; missing -> page 1.
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
@@ -17,9 +17,9 @@ const ListQuery = z.object({
 const Body = z.string().trim().min(1).max(20_000);
 
 const CreatePostBody = z.object({
-  topicId: z.string().uuid(),
+  topicId: z.uuid(),
   body: Body,
-  quoteOf: z.string().uuid().optional(),
+  quoteOf: z.uuid().optional(),
 });
 
 const UpdatePostBody = z.object({ body: Body });
@@ -41,26 +41,26 @@ export function createPostsRouter() {
   });
 
   router.patch('/:id', requireForumRole('member'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const { body } = UpdatePostBody.parse(req.body);
     res.json({ post: await posts.updatePost(req.tenant!.schemaName, req.member!, id, body) });
   });
 
   router.delete('/:id', requireForumRole('member'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     await posts.deletePost(req.tenant!.schemaName, req.member!, id);
     res.status(204).end();
   });
 
   // PUT sets (or changes) the viewer's reaction, DELETE removes it.
   router.put('/:id/reaction', requireForumRole('member'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     const { value } = ReactionBody.parse(req.body);
     res.json(await posts.setReaction(req.tenant!.schemaName, req.member!, id, value));
   });
 
   router.delete('/:id/reaction', requireForumRole('member'), async (req, res) => {
-    const id = z.string().uuid().parse(req.params.id);
+    const id = z.uuid().parse(req.params.id);
     res.json(await posts.setReaction(req.tenant!.schemaName, req.member!, id, null));
   });
 
