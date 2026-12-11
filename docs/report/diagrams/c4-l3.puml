@@ -1,0 +1,26 @@
+@startuml c4-l3
+!include <C4/C4_Component>
+!include _style.iuml
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+
+Container(spa, "SPA", "React")
+ContainerDb(db, "База даних", "PostgreSQL 16")
+
+Container_Boundary(api, "REST API") {
+  Component(tenant, "resolveTenant", "middleware", "Визначає форум за заголовком Host")
+  Component(member, "loadMember / requireForumRole", "middleware", "Перевіряє токен, блокування й роль")
+  Component(routes, "Маршрути", "Express Router", "auth, forums, members, sections, topics, posts, reports, search, audit, stats, catalog")
+  Component(services, "Сервіси", "TypeScript", "Бізнес-правила, журнал дій")
+  Component(with, "withTenant", "db", "Транзакція з SET LOCAL search_path")
+  Component(migrate, "migrate", "db", "Міграції public і схем форумів")
+}
+
+Rel(spa, tenant, "HTTP-запит")
+Rel(tenant, member, "далі")
+Rel(member, routes, "далі")
+Rel(routes, services, "викликає")
+Rel(services, with, "виконує запити")
+Rel(with, db, "SQL")
+Rel(migrate, db, "DDL")
+@enduml

@@ -1,0 +1,14 @@
+@startuml deploy-local
+!include _style.iuml
+node "Браузер" as browser
+node "Комп'ютер розробника: Docker Compose" {
+  node "client\n(nginx, :8080)" as client
+  node "server\n(Node.js 22, :4000)" as server
+  node "db\n(PostgreSQL 16, :5432)" as db
+  storage "том db-data" as vol
+}
+browser --> client : HTTP, *.localhost:8080
+client --> server : /api, передає заголовок Host
+server --> db : SQL
+db -- vol
+@enduml

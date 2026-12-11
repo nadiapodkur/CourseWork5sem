@@ -1,0 +1,349 @@
+% Пояснювальна записка до курсової роботи «Конструктор інтернет-форумів».
+% Клас kpi-thesis (https://github.com/sokolovgit/kpi-thesis): оформлення за ДСТУ 3008:2015
+% і методичкою кафедри ІПІ. Збирання: `just build` (LuaLaTeX), перевірка: `just check`.
+\documentclass[coursework]{kpi-thesis}
+\usepackage{kpi-thesis-titles}
+% Джерела — у sources.bib; список за ДСТУ 8302 будує клас (\printbibliography нижче).
+\kpisetup{bibliography=biblatex, bib-resource=sources.bib}
+% check: chapter-pages=3-30, intro-pages=1-4
+
+% Дані роботи (тема, студентка, шифр) і етапи календарного плану -- спільні з tz.tex.
+\input{common}
+
+\makeatletter
+% Титул курсової роботи за шаблоном кафедри «КР_шаблон_ч0_Титул_завдання_2025».
+\newcommand\kpiTplField[3][8.2cm]{% значення над лінією, підказка під нею
+  \parbox[t]{#1}{\centering\itshape\strut #2\par\vspace{2pt}\hrule\vspace{1pt}
+  {\scriptsize\itshape\strut #3}}}
+\newcommand\kpiTplSign{\parbox[t]{1.8cm}{\centering\strut\par\vspace{2pt}\hrule\vspace{1pt}
+  {\scriptsize\strut (підпис)}}}
+\NewDocumentCommand\kpiCourseworkTemplateTitle{}{%
+  \begin{titlepage}
+  \setstretch{1.0}%
+  \begin{center}
+  {\bfseries НАЦІОНАЛЬНИЙ ТЕХНІЧНИЙ УНІВЕРСИТЕТ УКРАЇНИ\\
+  «КИЇВСЬКИЙ ПОЛІТЕХНІЧНИЙ ІНСТИТУТ\\ імені ІГОРЯ СІКОРСЬКОГО»\\
+  \itshape Факультет інформатики та обчислювальної техніки}\\[-0.3em]
+  \rule{\textwidth}{0.4pt}\\[-0.3em]
+  {\scriptsize (повне найменування інституту, факультету)}\\
+  {\bfseries\itshape Інформатики та програмної інженерії}\\[-0.3em]
+  \rule{\textwidth}{0.4pt}\\[-0.3em]
+  {\scriptsize (повна назва кафедри)}
+
+  \vspace{3.2cm}
+  {\bfseries\LARGE Курсова робота}\\[0.3em]
+  {\bfseries з дисципліни \kpi@g{discipline}}
+  \end{center}
+
+  \vspace{1.2cm}
+  \noindent\begin{tabular}{@{}p{3.7cm}@{}l@{\hspace{3mm}}l@{}}
+  \textbf{на тему} & \multicolumn{2}{@{}l@{}}{\kpiTplField[10.3cm]{\upshape\kpiTitle}{}}\\[0.6em]
+  \multicolumn{3}{@{}l@{}}{\textbf{Виконала: студентка \kpi@g{course}\ курсу, групи \kpiGroup}}\\[0.4em]
+   & \kpiTplField{\kpi@g{student}}{(прізвище, ім’я, по батькові)} & \kpiTplSign\\[0.6em]
+  \textbf{Керівник} & \kpiTplField{доцент каф. ІПІ, Поперешняк С. В.}{посада, науковий ступінь, вчене звання, прізвище, ім’я, по батькові} & \kpiTplSign\\[0.6em]
+  \textbf{Члени комісії} & \kpiTplField{доцент каф. ІПІ, Поперешняк С. В.}{посада, науковий ступінь, вчене звання, прізвище, ім’я, по батькові} & \kpiTplSign\\[0.6em]
+   & \kpiTplField{}{посада, науковий ступінь, вчене звання, прізвище, ім’я, по батькові} & \kpiTplSign
+  \end{tabular}
+
+  \vspace{1.2cm}
+  \hfill\begin{minipage}{0.5\textwidth}\raggedright
+  Засвідчую, що у цій курсовій роботі немає запозичень з праць інших авторів без відповідних посилань.\\[0.3em]
+  Студентка \rule{3.2cm}{0.4pt}\\[-0.4em]
+  \hspace*{2.9cm}{\scriptsize (підпис)}
+  \end{minipage}
+
+  \vfill
+  \begin{center}Київ -- \kpiYear\end{center}
+  \end{titlepage}}
+
+% Завдання на курсову роботу за шаблоном кафедри (друга частина «КР_шаблон_ч0»).
+\newcommand\kpiTplStage[4]{#1 & #2 & #3.\kpi@g{year} & \\ \hline}
+\NewDocumentCommand\kpiCourseworkTask{}{%
+  \clearpage
+  \thispagestyle{empty}%
+  \begingroup
+  \fontsize{12}{14.5}\selectfont\setstretch{1.0}\setlength\parskip{0pt}%
+  \begin{center}
+  Національний технічний університет України\\
+  «Київський політехнічний інститут імені Ігоря Сікорського»
+  \end{center}
+  \noindent Факультет інформатики та обчислювальної техніки\\
+  Кафедра інформатики та програмної інженерії\\[0.4em]
+  Рівень вищої освіти -- перший (бакалаврський)\\
+  Спеціальність -- 121 Інженерія програмного забезпечення\\
+  Освітньо-професійна програма -- Інженерія програмного забезпечення інформаційних систем
+
+  \vspace{0.6em}
+  \hfill\begin{minipage}{0.6\textwidth}
+  ЗАТВЕРДЖУЮ\\[0.2em]
+  \begin{tabular}{@{}l@{\ }c@{\ }c@{}}
+  Керівник & \rule{2.3cm}{0.4pt} & Світлана ПОПЕРЕШНЯК\\[-0.3em]
+  & {\scriptsize (підпис)} & {\scriptsize (ім’я, прізвище)}
+  \end{tabular}\\[0.3em]
+  «\rule{0.8cm}{0.4pt}» \rule{3cm}{0.4pt} \kpi@g{year} р.
+  \end{minipage}
+
+  \vspace{0.8em}
+  \begin{center}
+  {\bfseries ЗАВДАННЯ\\ на курсову роботу студентці}\\[0.3em]
+  \kpiTplField[\textwidth]{\upshape\kpi@g{student}}{(прізвище, ім’я, по батькові)}
+  \end{center}
+
+  \noindent 1. Тема роботи: \kpi@g{title},\\
+  керівник роботи: \kpiTplField[0.76\textwidth]{\upshape Поперешняк Світлана Володимирівна, доцент кафедри ІПІ}{(прізвище, ім’я, по батькові, науковий ступінь, вчене звання)}
+
+  \smallskip
+  \noindent 2. Термін подання студентом роботи «12» грудня \kpi@g{year} року.
+
+  \smallskip
+  \noindent 3. Вихідні дані до роботи: технічне завдання.
+
+  \smallskip
+  \noindent 4. Зміст пояснювальної записки: вступ; аналіз предметної області; розроблення вимог
+  до програмного забезпечення; конструювання програмного забезпечення; аналіз якості та
+  тестування; розгортання та інструкція користувача; висновки; перелік посилань.
+
+  \smallskip
+  \noindent 5. Перелік графічного матеріалу:\\
+  1) діаграма варіантів використання;\\
+  2) діаграми контексту, контейнерів і компонентів (C4);\\
+  3) ER-діаграми бази даних;\\
+  4) діаграма послідовності;\\
+  5) схема алгоритму створення форуму;\\
+  6) діаграми бізнес-процесів (BPMN);\\
+  7) діаграми розгортання.
+
+  \smallskip
+  \noindent 6. Консультанти розділів роботи
+
+  \smallskip
+  \noindent\begin{tabular}{|p{3.0cm}|p{5.6cm}|p{3.0cm}|p{3.0cm}|}
+  \hline
+  \centering Розділ & \centering Прізвище, ініціали та посада консультанта &
+  \multicolumn{2}{c|}{Підпис, дата}\\ \cline{3-4}
+  & & \centering\small завдання видав & \centering\small завдання прийняв \tabularnewline \hline
+  & & & \\[0.6em] \hline
+  & & & \\[0.6em] \hline
+  \end{tabular}
+
+  \smallskip
+  \noindent 7. Дата видачі завдання «8» жовтня \kpi@g{year} року.
+
+  \vspace{1em}
+  \begin{center}\bfseries Календарний план\end{center}
+  \noindent\begin{tabular}{|c|>{\raggedright\arraybackslash}p{7.6cm}|>{\centering\arraybackslash}p{3.2cm}|p{2.2cm}|}
+  \hline
+  \textbf{№ з/п} & \centering\textbf{Назва етапів виконання курсової роботи} &
+  \textbf{Термін виконання етапів роботи} & \centering\textbf{Примітка}\tabularnewline \hline
+  \global\let\kpiStage\kpiTplStage
+  \kpiStages
+  \end{tabular}
+
+  \vspace{1cm}
+  \noindent\begin{tabular}{@{}p{4cm}p{4cm}@{\hspace{1.5cm}}l@{}}
+  Студентка & \rule{3.5cm}{0.4pt} & Надія ПОДКУР\\[-0.3em]
+  & \centering{\scriptsize (підпис)} & {\scriptsize (ім’я, прізвище)}\\[1.2em]
+  Керівник & \rule{3.5cm}{0.4pt} & Світлана ПОПЕРЕШНЯК\\[-0.3em]
+  & \centering{\scriptsize (підпис)} & {\scriptsize (ім’я, прізвище)}
+  \end{tabular}
+  \endgroup
+  \clearpage}
+
+% «Відомість курсової роботи» (шифр .00.90) з основним написом за ДСТУ ГОСТ 2.104, форма 1.
+% Та сама сітка, що й \kpiVidomist класу, але з документами курсової: завдання, ТЗ, ПЗ і текст
+% програми (додаток А). Кількість аркушів береться з попередньої збірки: ТЗ -- з
+% build/tz.kpistats, текст програми -- від першої сторінки додатка до останньої сторінки,
+% ПЗ -- решта аркушів записки без завдання й відомості.
+\kpiloadstats{specification}{build/tz.kpistats}
+\kpiloadstats{explanatory-note}{build/main.kpistats}
+\newcommand\kpiSourcePages{\number\numexpr\getpagerefnumber{kpi:end}-\getpagerefnumber{kpi:code}+1\relax}
+\newcommand\kpiNotePages{\@ifundefined{kpi@stat@explanatory-note@pages}{\textbf{??}}%
+  {\number\numexpr\csname kpi@stat@explanatory-note@pages\endcsname-\kpiSourcePages-3\relax}}
+\NewDocumentCommand\kpiCourseworkVidomist{}{%
+  \clearpage
+  \begingroup
+  \newgeometry{left=20mm,right=5mm,top=5mm,bottom=5mm}%
+  \thispagestyle{empty}%
+  \setlength{\parindent}{0pt}%
+  \setlength{\unitlength}{1mm}%
+  \small
+  \noindent
+  \begin{picture}(185,287)
+  \linethickness{1.2pt}
+  \put(0,0){\framebox(185,287){}}
+  \linethickness{0.4pt}
+  \put(11,40){\line(0,1){247}}
+  \put(20.5,40){\line(0,1){247}}
+  \put(75.5,40){\line(0,1){247}}
+  \put(148,40){\line(0,1){247}}
+  \put(160.5,40){\line(0,1){247}}
+  \put(0,260.5){\line(1,0){185}}
+  \multiput(0,251.3)(0,-9.2){23}{\line(1,0){185}}
+  \put(0,260.5){\makebox(11,26.5){\rotatebox[origin=c]{90}{\normalsize № з/п}}}
+  \put(11,260.5){\makebox(9.5,26.5){\rotatebox[origin=c]{90}{\normalsize Формат}}}
+  \put(20.5,260.5){\makebox(55,26.5){\normalsize Позначення}}
+  \put(75.5,260.5){\makebox(72.5,26.5){\normalsize Найменування}}
+  \put(148,260.5){\makebox(12.5,26.5){\rotatebox[origin=c]{90}{\fontsize{12}{13}\selectfont\shortstack{Кількість\\листів}}}}
+  \put(160.5,260.5){\makebox(24.5,26.5){\normalsize Примітка}}
+  \kpi@sheetrow{251.3}{1}{А4}{}{Завдання на курсову роботу}{2}
+  \kpi@sheetrow{242.1}{2}{А4}{\kpiCode{specification}}{\kpiDocName{specification}}{\kpistatof{specification}{pages}}
+  \kpi@sheetrow{232.9}{3}{А4}{\kpiCode{explanatory-note}}{\kpiDocName{explanatory-note}}{\kpiNotePages}
+  \kpi@sheetrow{223.7}{4}{А4}{\kpiCode{source-code}}{\kpiDocName{source-code}}{\kpiSourcePages}
+  \put(160.5,223.7){\makebox(24.5,9.2){Додаток А}}
+  \linethickness{1.2pt}
+  \put(0,40){\line(1,0){185}}
+  \put(0,25){\line(1,0){65}}
+  \put(0,20){\line(1,0){65}}
+  \put(0,15){\line(1,0){65}}
+  \put(0,10){\line(1,0){65}}
+  \put(0,5){\line(1,0){65}}
+  \put(0,30){\line(1,0){65}}
+  \put(0,35){\line(1,0){65}}
+  \put(7,25){\line(0,1){15}}
+  \put(17,0){\line(0,1){40}}
+  \put(40,0){\line(0,1){40}}
+  \put(55,0){\line(0,1){40}}
+  \put(65,0){\line(0,1){40}}
+  \put(65,25){\line(1,0){120}}
+  \put(135,0){\line(0,1){25}}
+  \put(135,15){\line(1,0){50}}
+  \put(135,20){\line(1,0){50}}
+  \put(150,15){\line(0,1){10}}
+  \put(167,15){\line(0,1){10}}
+  \put(140,15){\line(0,1){5}}
+  \put(145,15){\line(0,1){5}}
+  \linethickness{0.4pt}
+  \put(0,25){\makebox(7,5){\kpi@stampfont{Змін.}}}
+  \put(7,25){\makebox(10,5){\kpi@stampfont{Арк.}}}
+  \put(17,25){\makebox(23,5){\kpi@stampfont{№ докум.}}}
+  \put(40,25){\makebox(15,5){\kpi@stampfont{Підп.}}}
+  \put(55,25){\makebox(10,5){\kpi@stampfont{Дата}}}
+  \put(0,20){\makebox(17,5)[l]{\hspace{1mm}\kpi@stampfont{Розроб.}}}
+  \put(17,20){\makebox(23,5)[l]{\hspace{1mm}\kpi@stampfont{\kpi@g{student_stamp}}}}
+  \put(0,15){\makebox(17,5)[l]{\hspace{1mm}\kpi@stampfont{Перевір.}}}
+  \put(17,15){\makebox(23,5)[l]{\hspace{1mm}\kpi@stampfont{\kpi@g{advisor_stamp}}}}
+  \put(0,5){\makebox(17,5)[l]{\hspace{1mm}\kpi@stampfont{Н.контр.}}}
+  \put(17,5){\makebox(23,5)[l]{\hspace{1mm}\kpi@stampfont{\kpi@g{norm_stamp}}}}
+  \put(0,0){\makebox(17,5)[l]{\hspace{1mm}\kpi@stampfont{Затв.}}}
+  \put(17,0){\makebox(23,5)[l]{\hspace{1mm}\kpi@stampfont{\kpi@g{head_stamp}}}}
+  \put(65,25){\makebox(120,15){\normalsize \kpiCode{project-sheet}}}
+  \put(65,0){\makebox(70,25){\parbox[c]{66mm}{\centering\normalsize Конструктор інтернет-форумів\\Відомість курсової роботи}}}
+  \put(135,20){\makebox(15,5){\kpi@stampsmall{Літ.}}}
+  \put(150,20){\makebox(17,5){\kpi@stampsmall{Аркуш}}}
+  \put(167,20){\makebox(18,5){\kpi@stampsmall{Аркушів}}}
+  \put(150,15){\makebox(17,5){\kpi@stampnormal{1}}}
+  \put(167,15){\makebox(18,5){\kpi@stampnormal{1}}}
+  \put(135,0){\makebox(50,15){\parbox[c]{48mm}{\centering\kpi@stampsmall{КПІ ім. Ігоря Сікорського\\ФІОТ каф. \kpi@g{department_short} гр. \kpi@g{group}}}}}
+  \end{picture}
+  \restoregeometry
+  \endgroup
+  \clearpage}
+\makeatother
+
+% Титул пояснювальної записки за шаблоном кафедри «КР_шаблон_ч2_ПЗ»: «Пояснювальна записка до
+% курсової роботи», тема, шифр .02.81, місто й рік. Клас має \kpiExplanatoryNoteTitle, але там
+% «до дипломного проєкту», тому тут власний варіант того самого аркуша.
+\NewDocumentCommand\kpiCourseworkNoteTitle{}{%
+  \begin{titlepage}
+  \centering
+  \vspace*{\fill}
+  {\bfseries\Large Пояснювальна записка\\до курсової роботи}\\[1cm]
+  на тему: \textbf{\kpiTitle}\\[1cm]
+  \kpiCode{explanatory-note}\\[1cm]
+  \vspace*{\fill}
+  Київ -- \kpiYear
+  \end{titlepage}}
+
+% Місце для рисунка, якого ще немає в media/: рамка з описом, що має бути на рисунку.
+% Коли файл з'явиться, замінити на \includegraphics[width=\textwidth]{media/<файл>}.
+\NewDocumentCommand\placeholderfigure{m m m}{%
+  \begin{figure}
+    \centering
+    \fbox{\parbox{0.9\textwidth}{\centering\todo{#3}}}
+    \caption{#1}\label{#2}
+  \end{figure}}
+
+% Широка діаграма (BPMN) на окремій сторінці, повернута на 90° разом із підписом.
+\NewDocumentCommand\widefigure{m m m}{%
+  \begin{figure}[p]
+    \centering
+    \rotatebox{90}{\begin{minipage}{0.95\textheight}
+      \centering
+      \includegraphics[width=\linewidth]{#3}
+      \caption{#1}\label{#2}
+    \end{minipage}}
+  \end{figure}}
+
+% Скриншот інтерфейсу з media/: на всю ширину тексту, але не вище 0,75 висоти сторінки.
+\NewDocumentCommand\screenshot{m m m}{%
+  \begin{figure}
+    \centering
+    \includegraphics[width=\textwidth,height=0.75\textheight,keepaspectratio]{#3}
+    \caption{#1}\label{#2}
+  \end{figure}}
+
+\begin{document}
+% Загальна обкладинка курсової (з оцінками) -- якщо її вимагають разом із ПЗ:
+% \kpiCourseworkTitle
+\kpiCourseworkTemplateTitle
+\kpiCourseworkTask
+\kpiCourseworkVidomist
+\kpiCourseworkNoteTitle
+\mainmatter
+\input{chapters/00-annotation}
+\tableofcontents
+
+\input{chapters/00-abbreviations}
+\input{chapters/00-intro}
+\input{chapters/01-analysis}
+\input{chapters/02-requirements}
+\input{chapters/03-design}
+\input{chapters/04-testing}
+\input{chapters/05-user-guide}
+\input{chapters/99-conclusions}
+\printbibliography
+\appendices
+\appendix{Текст програми}\label{kpi:code}
+\kpiCourseworkDocTitleBody{source-code}
+\clearpage
+\noindent\textbf{Посилання на репозиторій з повним текстом програмного коду}\\
+\url{https://github.com/nadiapodkur/CourseWork5sem}
+
+\noindent\textbf{Файл \texttt{server/src/services/provisioning.ts}}\\
+Реалізація функціональної задачі. Створення форуму: перевірка піддомену, створення схеми, міграції, стартові дані й відкат у разі помилки.
+\codeinput{../../server/src/services/provisioning.ts}
+
+\noindent\textbf{Файл \texttt{server/src/db/migrate.ts}}\\
+Реалізація функціональної задачі. Раннер міграцій для схеми платформи та схем форумів.
+\codeinput{../../server/src/db/migrate.ts}
+
+\noindent\textbf{Файл \texttt{server/src/db/tenant.ts}}\\
+Реалізація функціональної задачі. Ізоляція даних: виконання запитів у транзакції зі схемою конкретного форуму.
+\codeinput{../../server/src/db/tenant.ts}
+
+\noindent\textbf{Файл \texttt{server/src/middleware/tenant.ts}}\\
+Реалізація функціональної задачі. Визначення форуму за піддоменом запиту.
+\codeinput{../../server/src/middleware/tenant.ts}
+
+\noindent\textbf{Файл \texttt{server/src/auth/roles.ts}}\\
+Реалізація функціональної задачі. Ієрархія ролей учасників форуму.
+\codeinput{../../server/src/auth/roles.ts}
+
+\noindent\textbf{Файл \texttt{server/src/services/posts.ts}}\\
+Реалізація функціональної задачі. Повідомлення: створення, редагування й видалення з перевіркою старшинства ролей і записом до журналу дій.
+\codeinput{../../server/src/services/posts.ts}
+
+\noindent\textbf{Файл \texttt{server/src/services/reports.ts}}\\
+Реалізація функціональної задачі. Скарги на повідомлення та черга модерації.
+\codeinput{../../server/src/services/reports.ts}
+
+\noindent\textbf{Файл \texttt{server/src/services/moderation.ts}}\\
+Реалізація функціональної задачі. Блокування учасників і зміна ролей.
+\codeinput{../../server/src/services/moderation.ts}
+
+\noindent\textbf{Файл \texttt{server/src/services/search.ts}}\\
+Реалізація функціональної задачі. Повнотекстовий пошук по форуму.
+\codeinput{../../server/src/services/search.ts}
+
+\label{kpi:end}
+\end{document}

@@ -1,0 +1,19 @@
+@startuml c4-l2
+!include <C4/C4_Container>
+!include _style.iuml
+LAYOUT_LEFT_RIGHT()
+HIDE_STEREOTYPE()
+
+Person(user, "Користувач", "Гість, учасник, власник, адміністратор")
+System_Boundary(sys, "Конструктор інтернет-форумів") {
+  Container(spa, "SPA", "React 19, Vite; роздається nginx", "Інтерфейс платформи й форумів")
+  Container(api, "REST API", "Node.js, Express 5, TypeScript", "Бізнес-логіка, автентифікація, ізоляція форумів")
+  ContainerDb(db, "База даних", "PostgreSQL 16", "Схема public + окрема схема tenant_<id> для кожного форуму")
+}
+System_Ext(smtp, "SMTP-сервер", "Пошта")
+
+Rel(user, spa, "відкриває", "HTTPS")
+Rel(spa, api, "викликає", "JSON / HTTPS, /api")
+Rel(api, db, "читає й пише", "SQL, pg")
+Rel(api, smtp, "надсилає листи", "SMTP")
+@enduml
