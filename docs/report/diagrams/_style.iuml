@@ -1,0 +1,7 @@
+' Спільне оформлення: чорно-біле, Times New Roman, як у записці.
+!pragma layout smetana
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 14
+skinparam backgroundColor white

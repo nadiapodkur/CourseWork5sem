@@ -3,6 +3,138 @@
  * - Access token is kept in memory only (not localStorage) to limit XSS impact.
  * - Refresh token is an httpOnly cookie; on a 401 we refresh once and retry.
  */
+export interface Section {
+  id: string;
+  parentId: string | null;
+  title: string;
+  description: string | null;
+  position: number;
+  visibility: 'public' | 'members' | 'staff';
+  createdAt: string;
+}
+
+export interface Topic {
+  id: string;
+  sectionId: string;
+  title: string;
+  pinned: boolean;
+  locked: boolean;
+  author: { id: string; displayName: string };
+  postCount: number;
+  createdAt: string;
+}
+
+export interface Post {
+  id: string;
+  topicId: string;
+  author: { id: string; displayName: string; role: ForumRole };
+  body: string;
+  quoteOf: string | null;
+  createdAt: string;
+  updatedAt: string;
+  likes: number;
+  dislikes: number;
+  myReaction: 1 | -1 | null;
+}
+
+/** One page of a topic's posts (`GET /api/posts?topicId=&page=`). */
+export interface PostPage {
+  posts: Post[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface Report {
+  id: string;
+  reason: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  createdAt: string;
+  reporter: { id: string; displayName: string } | null;
+  post: {
+    id: string;
+    body: string;
+    author: { id: string; displayName: string };
+    topic: { id: string; title: string };
+  };
+}
+
+export interface SearchHit {
+  postId: string;
+  topic: { id: string; title: string };
+  author: { id: string; displayName: string };
+  /** Plain text with matched words wrapped in ⟦ ⟧. */
+  snippet: string;
+  createdAt: string;
+}
+
+/** Titles carry ⟦ ⟧ around matched words, like post snippets. */
+export interface SectionHit {
+  id: string;
+  title: string;
+  description: string | null;
+}
+
+export interface TopicHit {
+  id: string;
+  title: string;
+  section: { id: string; title: string };
+  postCount: number;
+}
+
+export interface SearchPage {
+  sections: SectionHit[];
+  topics: TopicHit[];
+  hits: SearchHit[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface AuditEntry {
+  id: string;
+  action: string;
+  actor: { id: string; displayName: string } | null;
+  target: { type: string; id: string | null; displayName: string | null };
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface ForumStats {
+  forum: { id: string; name: string; subdomain: string };
+  days: number;
+  totals: { members: number; topics: number; posts: number; openReports: number; bannedMembers: number };
+  activity: { date: string; posts: number; members: number }[];
+  topSections: { id: string; title: string; posts: number }[];
+  topMembers: { id: string; displayName: string; posts: number }[];
+}
+
+export interface CatalogForum {
+  name: string;
+  subdomain: string;
+  createdAt: string;
+}
+
+/** Forum roles, lowest first — the same order as on the server (`auth/roles.ts`). */
+export const FORUM_ROLES = ['member', 'moderator', 'admin', 'owner'] as const;
+export type ForumRole = (typeof FORUM_ROLES)[number];
+
+export interface Member {
+  id: string;
+  email: string;
+  displayName: string;
+  role: ForumRole;
+  /** Ban end; the ban is active while this is in the future. */
+  bannedUntil: string | null;
+  createdAt: string;
+}
 
 export class ApiError extends Error {
   constructor(

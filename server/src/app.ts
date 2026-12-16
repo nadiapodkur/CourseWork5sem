@@ -5,12 +5,21 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { config } from './config.js';
 import { ConsoleMailer, type Mailer } from './lib/mailer.js';
-import { platformOnly } from './middleware/auth.js';
+import { platformOnly, loadMember } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/error.js';
-import { resolveTenant } from './middleware/tenant.js';
+import { requireTenant, resolveTenant } from './middleware/tenant.js';
 import { createAuthRouter } from './routes/auth.js';
-import { createAdminRouter, createForumsRouter } from './routes/forums.js';
+import { createAdminRouter, createCatalogRouter, createForumsRouter } from './routes/forums.js';
 import { healthRouter } from './routes/health.js';
+import { createSectionsRouter } from './routes/sections.js';
+import { createMemberRouter } from './routes/members.js';
+import { createTopicsRouter } from './routes/topics.js';
+import { createPostsRouter } from './routes/posts.js';
+import { createReportsRouter } from './routes/reports.js';
+import { createSearchRouter } from './routes/search.js';
+import { createAuditRouter } from './routes/audit.js';
+import { createForumStatsRouter } from './routes/forumStats.js';
+
 
 export interface AppDeps {
   mailer?: Mailer;
@@ -48,6 +57,17 @@ export function createApp(deps: AppDeps = {}) {
   api.use('/auth', platformOnly, createAuthRouter(mailer));
   api.use('/forums', platformOnly, createForumsRouter());
   api.use('/admin', platformOnly, createAdminRouter());
+  api.use('/catalog', platformOnly, createCatalogRouter());
+  api.use('/members', requireTenant, loadMember, createMemberRouter());
+
+  // Forum-level API (forum subdomain or custom domain only)
+  api.use('/sections', requireTenant, loadMember, createSectionsRouter());
+  api.use('/topics', requireTenant, loadMember, createTopicsRouter());
+  api.use('/posts', requireTenant, loadMember, createPostsRouter());
+  api.use('/reports', requireTenant, loadMember, createReportsRouter());
+  api.use('/search', requireTenant, createSearchRouter());
+  api.use('/audit', requireTenant, loadMember, createAuditRouter());
+  api.use('/stats', requireTenant, loadMember, createForumStatsRouter());
 
   app.use('/api', api);
 

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 import { config } from '../config.js';
+import { FORUM_ROLES, type ForumRole } from './roles.js';
 
 export type PlatformRole = 'owner' | 'platform_admin';
 
@@ -47,4 +48,36 @@ export function randomToken(): string {
 /** SHA-256 of a token; this is what the database stores. */
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+export interface MemberClaims {
+  sub: string;
+  role: ForumRole;
+}
+
+function memberAudience(tenantId: string): string {
+  return `forum:${tenantId}`;
+}
+
+export function signMemberToken(tenantId: string, claims: MemberClaims): Promise<string> {
+  return new SignJWT({ role: claims.role })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(claims.sub)
+    .setIssuer(ISSUER)
+    .setAudience(memberAudience(tenantId))
+    .setIssuedAt()
+    .setExpirationTime(config.JWT_ACCESS_TTL)
+    .sign(accessKey);
+}
+
+export async function verifyMemberToken(tenantId: string, token: string): Promise<MemberClaims> {
+  const { payload } = await jwtVerify(token, accessKey, {
+    issuer: ISSUER,
+    audience: memberAudience(tenantId),
+    algorithms: ['HS256'],
+  });
+  if (typeof payload.sub !== 'string') throw new Error('missing sub');
+  const role = FORUM_ROLES.find((r) => r === payload.role);
+  if (!role) throw new Error('invalid role');
+  return { sub: payload.sub, role };
 }

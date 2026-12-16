@@ -1,0 +1,99 @@
+@startuml er-tenant
+!include _style.iuml
+hide circle
+hide methods
+skinparam linetype ortho
+
+entity "members" as members {
+  * id : UUID <<PK>>
+  --
+  email : TEXT <<UNIQUE>>
+  password_hash : TEXT
+  display_name : TEXT
+  avatar_url : TEXT
+  signature : TEXT
+  role : TEXT
+  email_verified : BOOLEAN
+  banned_until : TIMESTAMPTZ
+  created_at : TIMESTAMPTZ
+}
+entity "sections" as sections {
+  * id : UUID <<PK>>
+  --
+  parent_id : UUID <<FK>>
+  title : TEXT
+  description : TEXT
+  position : INTEGER
+  visibility : TEXT
+  created_at : TIMESTAMPTZ
+  search_tsv : TSVECTOR
+}
+entity "topics" as topics {
+  * id : UUID <<PK>>
+  --
+  section_id : UUID <<FK>>
+  author_id : UUID <<FK>>
+  title : TEXT
+  tags : TEXT[]
+  pinned : BOOLEAN
+  locked : BOOLEAN
+  created_at : TIMESTAMPTZ
+  search_tsv : TSVECTOR
+}
+entity "posts" as posts {
+  * id : UUID <<PK>>
+  --
+  topic_id : UUID <<FK>>
+  author_id : UUID <<FK>>
+  quote_of : UUID <<FK>>
+  body : TEXT
+  status : TEXT
+  ai_score : REAL
+  search_tsv : TSVECTOR
+  created_at : TIMESTAMPTZ
+  updated_at : TIMESTAMPTZ
+}
+entity "reactions" as reactions {
+  * post_id : UUID <<PK, FK>>
+  * member_id : UUID <<PK, FK>>
+  --
+  value : SMALLINT
+}
+entity "reports" as reports {
+  * id : UUID <<PK>>
+  --
+  post_id : UUID <<FK>>
+  reporter_id : UUID <<FK>>
+  reason : TEXT
+  status : TEXT
+  created_at : TIMESTAMPTZ
+}
+entity "audit_log" as audit {
+  * id : BIGSERIAL <<PK>>
+  --
+  actor_id : UUID <<FK>>
+  action : TEXT
+  target_type : TEXT
+  target_id : UUID
+  details : JSONB
+  created_at : TIMESTAMPTZ
+}
+
+entity "schema_migrations" as mig {
+  * name : TEXT <<PK>>
+  --
+  applied_at : TIMESTAMPTZ
+}
+
+sections |o--o{ sections : parent_id
+sections ||--o{ topics
+topics ||--|{ posts
+posts |o--o{ posts : quote_of
+members ||--o{ topics : автор
+members ||--o{ posts : автор
+members ||--o{ reactions
+posts ||--o{ reactions
+posts ||--o{ reports
+members |o--o{ reports : reporter
+members |o--o{ audit : actor
+@enduml

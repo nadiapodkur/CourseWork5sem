@@ -1,0 +1,74 @@
+@startuml er-public
+!include _style.iuml
+hide circle
+hide methods
+skinparam linetype ortho
+
+entity "plans" as plans {
+  * code : TEXT <<PK>>
+  --
+  name : TEXT
+  max_members : INTEGER
+  storage_gb : INTEGER
+  ai_moderation : BOOLEAN
+  custom_domain : BOOLEAN
+  stripe_price_id : TEXT
+}
+entity "platform_users" as users {
+  * id : UUID <<PK>>
+  --
+  email : TEXT <<UNIQUE>>
+  password_hash : TEXT
+  display_name : TEXT
+  role : TEXT
+  email_verified : BOOLEAN
+  created_at : TIMESTAMPTZ
+}
+entity "tenants" as tenants {
+  * id : UUID <<PK>>
+  --
+  owner_id : UUID <<FK>>
+  plan_code : TEXT <<FK>>
+  subdomain : TEXT <<UNIQUE>>
+  custom_domain : TEXT
+  schema_name : TEXT <<UNIQUE>>
+  name : TEXT
+  status : TEXT
+  settings : JSONB
+  provisioned_at : TIMESTAMPTZ
+  provision_error : TEXT
+  created_at : TIMESTAMPTZ
+}
+entity "refresh_tokens" as rt {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  token_hash : TEXT
+  expires_at : TIMESTAMPTZ
+  revoked_at : TIMESTAMPTZ
+  replaced_by : UUID <<FK>>
+  created_at : TIMESTAMPTZ
+}
+entity "email_tokens" as et {
+  * id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  purpose : TEXT
+  token_hash : TEXT
+  expires_at : TIMESTAMPTZ
+  used_at : TIMESTAMPTZ
+  created_at : TIMESTAMPTZ
+}
+
+entity "schema_migrations" as mig {
+  * name : TEXT <<PK>>
+  --
+  applied_at : TIMESTAMPTZ
+}
+
+users ||--o{ tenants : володіє
+plans ||--o{ tenants : тариф
+users ||--o{ rt
+users ||--o{ et
+rt |o--o| rt : replaced_by
+@enduml

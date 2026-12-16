@@ -9,15 +9,19 @@ import {
   ResetPasswordPage,
   VerifyEmailPage,
 } from './pages/AuthPages';
+import { CatalogPage } from './pages/CatalogPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ForumStatsPage } from './pages/ForumStatsPage';
 import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { useTheme } from './useTheme';
+import { BookIcon } from './components/Icons';
+import { IconLink, LangThemeButtons, UserMenu } from './components/HeaderControls';
+import { SiteFooter } from './components/SiteFooter';
+import { InfoPage } from './pages/InfoPage';
 
-/** Root layout: header with account links, language and theme switches, then routed pages. */
+/** Root layout of the platform: icon header, routed pages, footer. */
 export function App() {
-  const { t, lang, setLang } = useI18n();
-  const { theme, toggleTheme } = useTheme();
+  const { t } = useI18n();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -25,26 +29,20 @@ export function App() {
     <>
       <header className="header">
         <Link to="/" className="brand">{t('app.name')}</Link>
-        <nav className="header-actions">
-          {user ? (
-            <>
-              <Link to="/dashboard">{t('nav.dashboard')}</Link>
-              <button type="button" onClick={() => void logout().then(() => navigate('/'))}>
-                {t('nav.logout')}
-              </button>
-            </>
-          ) : user === null ? (
-            <>
-              <Link to="/login">{t('nav.login')}</Link>
-              <Link to="/register" className="button-link">{t('nav.register')}</Link>
-            </>
-          ) : null}
-          <button type="button" onClick={() => setLang(lang === 'uk' ? 'en' : 'uk')} aria-label={t('a11y.switchLang')}>
-            {lang === 'uk' ? 'EN' : 'UA'}
-          </button>
-          <button type="button" onClick={toggleTheme} aria-label={t('a11y.switchTheme')}>
-            {theme === 'dark' ? '☀' : '☾'}
-          </button>
+        <nav className="header-actions" aria-label={t('a11y.mainNav')}>
+          <IconLink to="/forums" label={t('catalog.nav')}><BookIcon /></IconLink>
+          <LangThemeButtons />
+          {user === undefined ? null : user ? (
+            <UserMenu title={user.displayName} items={[
+              { label: t('nav.dashboard'), to: '/dashboard' },
+              { label: t('nav.logout'), onSelect: () => void logout().then(() => navigate('/')) },
+            ]} />
+          ) : (
+            <UserMenu items={[
+              { label: t('nav.login'), to: '/login' },
+              { label: t('nav.register'), to: '/register' },
+            ]} />
+          )}
         </nav>
       </header>
       <main className="main">
@@ -56,9 +54,16 @@ export function App() {
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+          <Route path="/forums" element={<CatalogPage />} />
+          <Route path="/forums/:id/stats" element={<RequireAuth><ForumStatsPage /></RequireAuth>} />
+          <Route path="/about" element={<InfoPage page="about" />} />
+          <Route path="/terms" element={<InfoPage page="terms" />} />
+          <Route path="/plans" element={<InfoPage page="plans" />} />
+          <Route path="/author" element={<InfoPage page="author" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
+      <SiteFooter />
     </>
   );
 }

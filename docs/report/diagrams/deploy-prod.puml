@@ -1,0 +1,23 @@
+@startuml deploy-prod
+!include _style.iuml
+node "Браузер" as browser
+cloud "DNS\nforum.example, *.forum.example" as dns
+node "Сервер застосунку" {
+  node "Зворотний проксі з TLS\n(сертифікат *.forum.example)" as proxy
+  node "client\n(nginx)" as client
+  node "server\n(Node.js)" as server
+}
+node "Вузол БД або керований сервіс" {
+  database "PostgreSQL 16" as db
+}
+storage "Резервні копії\npg_dump" as backup
+cloud "SMTP-сервіс" as smtp
+
+browser --> dns : ім'я піддомену
+browser --> proxy : HTTPS
+proxy --> client : HTTP, Host
+client --> server : /api
+server --> db : SQL
+server --> smtp : листи
+db --> backup : щодоби
+@enduml

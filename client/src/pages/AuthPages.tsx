@@ -1,29 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/AuthProvider';
-import { Field, FormError, useErrorMessage } from '../components/Form';
+import { Field, FormError, useErrorMessage, useSubmit } from '../components/Form';
 import { useI18n } from '../i18n/I18nProvider';
 
 /** Shared submit handling: busy flag + translated error. */
-function useSubmit() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const toMessage = useErrorMessage();
-  const run = (fn: () => Promise<void>) => async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (err) {
-      setError(toMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, run };
-}
 
 export function LoginPage() {
   const { t } = useI18n();

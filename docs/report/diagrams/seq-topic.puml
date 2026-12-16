@@ -1,0 +1,36 @@
+@startuml seq-topic
+!include _style.iuml
+autonumber
+participant "SPA" as SPA
+participant "resolveTenant" as RT
+participant "loadMember" as LM
+participant "requireForumRole" as RR
+participant "Маршрут /topics" as R
+participant "Сервіс topics" as S
+participant "withTenant" as W
+database "PostgreSQL" as DB
+
+SPA -> RT : POST /api/topics\n{sectionId, title, body}
+RT -> DB : SELECT ... FROM public.tenants\nWHERE subdomain = ...
+DB --> RT : форум (schema_name)
+RT -> LM : req.tenant
+LM -> DB : роль і блокування учасника
+DB --> LM : role, banned_until
+LM -> RR : req.member
+alt роль нижча за «учасник» або учасника заблоковано
+  RR --> SPA : 403 Forbidden
+else доступ дозволено
+  RR -> R : далі
+  R -> R : перевірка тіла (Zod)
+  R -> S : createTopic(schema, member, input)
+  S -> W : транзакція
+  W -> DB : BEGIN
+  W -> DB : SET LOCAL search_path = tenant_<id>
+  W -> DB : INSERT INTO topics
+  W -> DB : INSERT INTO posts (перше повідомлення)
+  W -> DB : COMMIT
+  W --> S : тема
+  S --> R : тема
+  R --> SPA : 201 Created {topic}
+end
+@enduml

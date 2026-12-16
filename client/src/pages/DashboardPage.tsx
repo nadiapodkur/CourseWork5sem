@@ -1,6 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { api, type Forum } from '../api';
+import { forumUrl } from '../forum';
 import { useAuth } from '../auth/AuthProvider';
+import { ChartIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
 import { Field, FormError, useErrorMessage } from '../components/Form';
 import { useI18n } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/messages';
@@ -29,51 +32,73 @@ export function DashboardPage() {
   const { t } = useI18n();
   const { user } = useAuth();
   const [forums, setForums] = useState<Forum[] | null>(null);
+  const [creating, setCreating] = useState(false);
+  const track = useRef<HTMLUListElement>(null);
 
   const load = () => api<{ forums: Forum[] }>('/api/forums').then((r) => setForums(r.forums));
   useEffect(() => {
     void load();
   }, []);
 
+  /** The arrows scroll the row by most of its visible width. */
+  const scroll = (dir: 1 | -1) =>
+    track.current?.scrollBy({ left: dir * track.current.clientWidth * 0.8, behavior: 'smooth' });
+
   return (
     <div className="stack">
       {user && !user.emailVerified && <VerifyBanner email={user.email} />}
 
-      <section>
+      <section className="stack">
         <h1>{t('dash.title')}</h1>
         {forums === null ? (
           <p className="muted" role="status">{t('status.loading')}</p>
-        ) : forums.length === 0 ? (
-          <p className="muted">{t('dash.empty')}</p>
         ) : (
-          <ul className="forum-list">
-            {forums.map((f) => (
-              <li key={f.id} className="card forum-item">
-                <div>
-                  <strong>{f.name}</strong>
-                  <div className="muted small">{forumUrl(f.subdomain)}</div>
-                </div>
-                <span className="badge" data-status={f.status}>
-                  {t(`forum.status.${f.status}` as MessageKey)}
-                </span>
-                <span className="badge">{f.planCode}</span>
-                {f.status === 'active' && (
-                  <a href={forumUrl(f.subdomain)} target="_blank" rel="noreferrer">{t('dash.open')}</a>
-                )}
+          <div className="carousel">
+            <button type="button" className="icon-button carousel-arrow" onClick={() => scroll(-1)}
+              aria-label={t('dash.prev')} title={t('dash.prev')}><ChevronLeftIcon /></button>
+            <ul className="carousel-track" ref={track}>
+              <li>
+                <button type="button" className="card forum-card add-card" aria-expanded={creating}
+                  onClick={() => setCreating((c) => !c)}>
+                  <PlusIcon width={32} height={32} />
+                  <span>{t('dash.createTitle')}</span>
+                </button>
               </li>
-            ))}
-          </ul>
+              {forums.map((f) => (
+                <li key={f.id}>
+                  <article className="card forum-card">
+                    <strong>{f.name}</strong>
+                    <span className="muted small">{forumUrl(f.subdomain)}</span>
+                    <span className="forum-card-badges">
+                      <span className="badge" data-status={f.status}>
+                        {t(`forum.status.${f.status}` as MessageKey)}
+                      </span>
+                      <span className="badge">{f.planCode}</span>
+                    </span>
+                    {f.status === 'active' && (
+                      <span className="forum-card-actions">
+                        <Link to={`/forums/${f.id}/stats`} className="icon-button"
+                          aria-label={t('stats.link')} title={t('stats.link')}><ChartIcon /></Link>
+                        <a href={forumUrl(f.subdomain)} target="_blank" rel="noreferrer"
+                          className="button-link">{t('dash.open')}</a>
+                      </span>
+                    )}
+                  </article>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="icon-button carousel-arrow" onClick={() => scroll(1)}
+              aria-label={t('dash.next')} title={t('dash.next')}><ChevronRightIcon /></button>
+          </div>
         )}
+        {forums?.length === 0 && <p className="muted">{t('dash.empty')}</p>}
       </section>
 
-      <CreateForumForm disabled={!user?.emailVerified} onCreated={() => void load()} />
+      {creating && (
+        <CreateForumForm disabled={!user?.emailVerified} onCreated={() => void load()} />
+      )}
     </div>
   );
-}
-
-function forumUrl(subdomain: string): string {
-  const { protocol, host } = window.location;
-  return `${protocol}//${subdomain}.${host}`;
 }
 
 function VerifyBanner({ email }: { email: string }) {

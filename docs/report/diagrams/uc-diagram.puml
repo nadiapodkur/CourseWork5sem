@@ -1,0 +1,87 @@
+@startuml uc-diagram
+!include _style.iuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam ArrowColor black
+skinparam defaultFontSize 24
+skinparam ranksep 40
+
+actor "Гість" as Guest
+actor "Учасник форуму" as Member
+actor "Модератор" as Mod
+actor "Адміністратор\nфоруму" as Admin
+actor "Власник форуму" as Owner
+actor "Адміністратор\nплатформи" as PAdmin
+
+' Узагальнення: кожна роль має всі варіанти використання ролі, на яку вказує трикутник.
+Guest <|-- Member
+Member <|-- Mod
+Mod <|-- Admin
+Admin <|-- Owner
+
+rectangle "Конструктор інтернет-форумів" {
+  rectangle "Платформа (основний домен)" {
+    usecase "UC-01 Реєстрація власника" as UC01
+    usecase "UC-02 Вхід на платформу" as UC02
+    usecase "UC-03 Підтвердження email\nі відновлення пароля" as UC03
+    usecase "UC-04 Створення форуму" as UC04
+    usecase "UC-05 Перевірка\nдоступності піддомену" as UC05
+    usecase "UC-18 Адміністрування\nплатформи" as UC18
+    usecase "UC-19 Керування підпискою" as UC19
+    usecase "UC-22 Перегляд каталогу\nфорумів" as UC22
+  }
+  rectangle "Форум (піддомен)" {
+    usecase "UC-06 Реєстрація та вхід\nучасника" as UC06
+    usecase "UC-07 Перегляд форуму" as UC07
+    usecase "UC-08 Пошук по форуму" as UC08
+    usecase "UC-10 Створення теми" as UC10
+    usecase "UC-11 Відповідь у темі" as UC11
+    usecase "UC-12 Редагування та видалення\nвласного вмісту" as UC12
+    usecase "UC-13 Реакція на повідомлення" as UC13
+    usecase "UC-14 Скарга на повідомлення" as UC14
+    usecase "UC-15 Розгляд скарг" as UC15
+    usecase "UC-16 Керування темою\n(закріплення, закриття)" as UC16
+    usecase "UC-17 Блокування учасника\nта зміна ролі" as UC17
+    usecase "UC-09 Керування розділами" as UC09
+    usecase "UC-20 Налаштування дизайну" as UC20
+    usecase "UC-21 Перегляд статистики" as UC21
+  }
+}
+
+Guest -- UC01
+Guest -- UC22
+Guest -- UC06
+Guest -- UC07
+Guest -- UC08
+
+Member -- UC10
+Member -- UC11
+Member -- UC12
+Member -- UC13
+Member -- UC14
+
+Mod -- UC15
+Mod -- UC16
+Mod -- UC17
+
+Admin -- UC09
+Admin -- UC20
+Admin -- UC21
+
+Owner -- UC02
+Owner -- UC03
+Owner -- UC04
+Owner -- UC19
+
+PAdmin -- UC02
+PAdmin -- UC18
+
+UC04 ..> UC05 : <<include>>
+
+note bottom of Owner
+  Трикутник вказує на роль, усі варіанти
+  використання якої успадковано: власник форуму
+  може все, що адміністратор форуму, модератор,
+  учасник і гість (зокрема UC-16 і UC-20).
+end note
+@enduml
